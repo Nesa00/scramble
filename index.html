@@ -38,18 +38,31 @@
   #tiles { display: flex; flex-wrap: wrap; gap: 4px; min-height: 42px; margin-top: 12px; align-items: center; color: var(--muted); font-size: .875rem; }
   .tile { position: relative; width: 38px; height: 42px; display: grid; place-items: center; background: var(--tile); color: var(--tile-ink); border-bottom: 3px solid var(--tile-edge); border-radius: 4px; font-size: 1.2rem; font-weight: 700; }
   .tile small { position: absolute; right: 4px; bottom: 0; font-size: .625rem; }
-  .layout { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(320px, 1fr); grid-template-rows: auto 1fr; gap: 16px; align-items: start; }
-  .side { grid-column: 2; grid-row: 1 / 3; }
+  .layout { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(320px, 1fr); grid-template-areas: "view side" "grid side" "notes side"; grid-template-rows: auto auto 1fr; gap: 16px; align-items: start; }
+  #view { grid-area: view; } #grid { grid-area: grid; } .side { grid-area: side; } .notes { grid-area: notes; }
+  #view { display: flex; flex-wrap: wrap; gap: 4px 18px; padding: 12px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+  #view h2 { width: 100%; margin: 0; font-size: 1rem; }
+  .switch { display: flex; align-items: center; gap: 8px; min-height: 32px; color: var(--ink); cursor: pointer; }
+  .switch input { appearance: none; flex: none; position: relative; width: 36px; height: 20px; min-height: 0; padding: 0; border: 0; border-radius: 10px; background: #8b9992; cursor: pointer; transition: background .15s; }
+  .switch input::after { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .15s; }
+  .switch input:checked { background: #17694a; }
+  .switch input:checked::after { transform: translateX(16px); }
+  .switch i { flex: none; width: 14px; height: 14px; border-radius: 3px; }
+  .switch span { min-width: 0; overflow-wrap: anywhere; }
   .notes { display: grid; gap: 6px; padding: 12px 16px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; font-size: 1rem; font-weight: 600; color: var(--ink); }
   .notes textarea { width: 100%; min-height: 160px; padding: 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); font: inherit; font-weight: 400; resize: vertical; }
   @media (max-width: 820px) {
-    .layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
-    .side { grid-column: auto; grid-row: auto; }
+    .layout { grid-template-columns: minmax(0, 1fr); grid-template-areas: "view" "grid" "side" "notes"; grid-template-rows: none; }
   }
-  @media (min-width: 1400px) {
-    main { max-width: 1480px; }
-    .layout { grid-template-columns: minmax(0, 1.35fr) minmax(320px, 1fr) 280px; }
-    .notes { grid-column: 3; grid-row: 1; position: sticky; top: 16px; }
+  @media (min-width: 1100px) {
+    main { max-width: 1400px; }
+    .layout { grid-template-columns: 180px minmax(0, 1.35fr) minmax(320px, 1fr); grid-template-areas: "view grid side" "view notes side"; grid-template-rows: auto 1fr; }
+    #view { flex-direction: column; flex-wrap: nowrap; position: sticky; top: 16px; }
+  }
+  @media (min-width: 1500px) {
+    main { max-width: 1680px; }
+    .layout { grid-template-columns: 180px minmax(0, 1.35fr) minmax(320px, 1fr) 260px; grid-template-areas: "view grid side notes"; grid-template-rows: none; }
+    .notes { position: sticky; top: 16px; }
     .notes textarea { min-height: 420px; }
   }
   #grid { container-type: inline-size; }
@@ -59,6 +72,7 @@
   .cell { position: relative; min-height: 0; padding: 0; aspect-ratio: 1; display: grid; place-items: center; border: 0; border-radius: 2px; background: #16a067; color: #24332c; font-size: 1.8cqw; line-height: 1; overflow: hidden; }
   .cell.b2 { background: #6cc9f5; } .cell.b3 { background: #e070c0; } .cell.b4 { background: #c4202f; color: #fff; }
   .cell.b2, .cell.b3, .cell.b4 { font-size: 2.2cqw; font-weight: 600; }
+  .cell.plain { color: #0c5c3b; }
   .cell.bx { background: #1589cf; color: #ffe23d; font-size: 4cqw; font-weight: 700; }
   .cell.bs { background: #f7dc2e; font-size: 1.45cqw; font-weight: 700; box-shadow: inset 0 0 0 2px #c4202f; }
   .cell.blocked { background: repeating-linear-gradient(45deg, #1d2622 0 3px, #44524b 3px 6px); }
@@ -76,6 +90,12 @@
   .on-b2 small, .on-b3 small, .on-b4 small { padding: 1px 2px; border-radius: 3px 0 0; background: var(--bonus); color: #fff; font-weight: 700; }
   .cell.on-b2 small, .cell.on-b3 small, .cell.on-b4 small, .tile.on-b2 small, .tile.on-b3 small, .tile.on-b4 small { right: 0; bottom: 0; }
   .on-b2 { --bonus: #1276b3; } .on-b3 { --bonus: #b92c94; } .on-b4 { --bonus: #c4202f; }
+  .cell.filled.owned.joker { background: var(--tile); color: var(--joker-ink); }
+  .cell.filled.owned.joker small.stands-for { color: var(--tile-ink); }
+  /* Every letter of a word doubled by an X; a letter bonus stays visible inside it */
+  .cell.doubled, .tile.doubled { box-shadow: inset 0 0 0 3px #ff7a00; }
+  .doubled.on-bx { --bonus: #1589cf; }
+  .doubled.on-b2, .doubled.on-b3, .doubled.on-b4, .doubled.on-bx { box-shadow: inset 0 0 0 2px #ff7a00, inset 0 0 0 4px var(--bonus); }
   .cell.bad { background: #ffd9d2; color: #8c1d0b; box-shadow: inset 0 0 0 2px #b3301a; }
   .cell.start { outline: 3px solid #fff; outline-offset: -1px; z-index: 1; overflow: visible; }
   .cell small { position: absolute; right: 7%; bottom: 9%; font-size: 1.35cqw; font-weight: 600; }
@@ -86,9 +106,10 @@
   #board { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; align-items: start; }
   .player { overflow: hidden; }
   .player.active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
-  .top { padding: 12px; border-bottom: 1px solid var(--line); }
+  .top { border-top: 5px solid var(--player); padding: 12px; border-bottom: 1px solid var(--line); }
   .name { display: flex; gap: 4px; }
   .name input { flex: 1; min-width: 0; border: 1px solid transparent; border-radius: 4px; background: none; font-weight: 600; padding: 4px; }
+  .name input[type=color] { flex: none; width: 34px; height: 34px; padding: 2px; border-color: var(--line); cursor: pointer; }
   .name input:hover { border-color: var(--line); }
   .total { font-size: 2.5rem; font-weight: 700; line-height: 1.1; padding-left: 4px; font-variant-numeric: tabular-nums; }
   .status { min-height: 1.4em; padding-left: 4px; font-size: .875rem; color: var(--muted); }
@@ -97,8 +118,8 @@
   .cell.filled.joker, .tile.joker { background: #5b2a86; color: #fff; opacity: 1; }
   .cell.filled.joker { padding: 20% 0 0 10%; font-size: 2.5cqw; }
   .cell.filled.joker small.stands-for { inset: 6% auto auto 9%; padding: 0; background: none; color: #fff; font-size: 2.3cqw; font-weight: 700; }
-  .rack form { display: flex; gap: 6px; padding: 0; margin: 8px 0 0; border: 0; background: none; }
-  .rack input { flex: 1; min-width: 0; width: 0; min-height: 40px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); text-transform: uppercase; }
+  .rack form { display: flex; flex-wrap: wrap; gap: 6px; padding: 0; margin: 8px 0 0; border: 0; background: none; }
+  .rack input { flex: 1 1 100px; min-width: 0; width: 0; min-height: 40px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); text-transform: uppercase; }
   .rack input::placeholder { text-transform: none; color: var(--muted); }
   .rack form button { padding: 6px 10px; }
   .rack-note { margin: 6px 0 0; font-size: .875rem; color: var(--muted); }
@@ -124,6 +145,7 @@
   </header>
 
   <div class="layout">
+  <section id="view" aria-label="Show colours"></section>
   <section id="grid" aria-label="Game board"></section>
   <div class="side">
   <form id="form" autocomplete="off">
@@ -241,6 +263,35 @@ const total = p => state.words.reduce((sum, w) => w.player === p ? sum + w.point
 const currentLetters = () => readWord($('word').value).map(entry => entry.letter);
 const currentWord = () => currentLetters().map(typedAs).join('');
 
+// Player colours: looks[p] = { color, on }, kept with the game
+const PLAYER_COLORS = ['#ffd21f', '#35d0c5', '#b4e04a', '#ff9d85', '#8fa0ff', '#c99a66', '#b3bfba', '#f9a8cf'];
+state.looks ??= [];
+function fillLooks() {
+  while (state.looks.length < state.players.length) {
+    const free = PLAYER_COLORS.find(color => !state.looks.some(look => look.color === color));
+    state.looks.push({ color: free || PLAYER_COLORS[0], on: true });
+  }
+}
+// Mixes a player's colour into the tile and picks dark or light letters to match.
+function tileLook(color) {
+  const cream = [242, 223, 180];
+  const rgb = [1, 3, 5].map((at, i) => Math.round(parseInt(color.slice(at, at + 2), 16) * .8 + cream[i] * .2));
+  const light = (rgb[0] * 299 + rgb[1] * 587 + rgb[2] * 114) / 1000 > 125;
+  return {
+    '--tile': `rgb(${rgb})`, '--tile-edge': `rgb(${rgb.map(v => Math.round(v * .7))})`,
+    '--tile-ink': light ? '#241a08' : '#fff', '--joker-ink': light ? '#5b2a86' : '#fff'
+  };
+}
+
+// Colours that can be switched off on the board. This is a viewing choice, so a new game keeps it.
+const VIEW_KEY = 'scramble-view';
+const VIEW = {
+  squares: ['Bonus squares', '#6cc9f5'], borders: ['Letter bonuses', '#b92c94'], doubled: ['Doubled words', '#ff7a00'],
+  jokers: ['Jokers', '#5b2a86'], blocked: ['Blocked squares', '#44524b']
+};
+const view = Object.fromEntries(Object.keys(VIEW).map(name => [name, true]));
+try { Object.assign(view, JSON.parse(localStorage.getItem(VIEW_KEY))); } catch { /* use the defaults */ }
+
 let start = null;         // selected first square: { r, c }
 let jokerChoice = new Map(); // position in the typed word -> false when the user does not want a joker used there
 let lastLetters = [];     // the typed word before the latest change
@@ -320,6 +371,8 @@ function scoreWord(tiles) {
   }
   return sum * multiply;
 }
+
+const isDoubled = cells => cells.some(t => bonusAt(t.r, t.c) === 'X');
 
 // Checks the typed word at the selected square and works out its points.
 function checkMove() {
@@ -436,11 +489,18 @@ const axis = text => {
 $('grid').append(
   el('div', { className: 'cells' }, axis(''), ...[...COLUMNS].map(axis),
     ...squares.flatMap((square, i) => i % SIZE ? [square] : [axis(i / SIZE + 1), square])),
-  el('p', { className: 'legend', textContent: '×2, ×3 and ×4 multiply the letter. A yellow ✕ doubles the whole word. They count for every word that passes over them. Striped squares are blocked. A purple ★ is a joker, with the letter it stands for.' }));
+  el('p', { className: 'legend', textContent: '×2, ×3 and ×4 multiply the letter. A yellow ✕ doubles the whole word, and that word gets an orange border. They count for every word that passes over them. Striped squares are blocked. A ★ is a joker, with the letter it stands for.' }));
 
 function drawBoard(move) {
   const tiles = tilesOnBoard();
   const blocked = blockedSquares(tiles);
+  const doubled = new Set([...otherWords().map(w => w.cells || []), move.error ? [] : move.cells]
+    .filter(isDoubled).flat().map(t => t.r * SIZE + t.c));
+  const owner = new Map(); // a shared letter keeps the colour of the player who placed it
+  for (const w of otherWords()) for (const t of w.cells || []) {
+    const key = t.r * SIZE + t.c;
+    if (!owner.has(key)) owner.set(key, w.player);
+  }
   const preview = new Map(move.cells.map(t => [t.r * SIZE + t.c, t]));
   squares.forEach((square, i) => {
     const r = Math.floor(i / SIZE), c = i % SIZE;
@@ -449,15 +509,22 @@ function drawBoard(move) {
     const isBlocked = blocked.has(i);
     const bonus = BONUS[bonusAt(r, c)];
     const isStart = start && start.r === r && start.c === c;
-    square.className = ['cell', tile ? 'filled' + (bonus ? ' on-' + bonus[0] : '') : isBlocked ? 'blocked' : bonus?.[0], p && (p.bad ? 'bad' : 'preview'), isStart && 'start'].filter(Boolean).join(' ');
+    const plain = bonus && !view.squares && bonus[0] !== 'bs' ? 'plain' : bonus?.[0];
+    square.className = ['cell', tile ? 'filled' + (bonus && view.borders ? ' on-' + bonus[0] : '') : isBlocked && view.blocked ? 'blocked' : plain, p && (p.bad ? 'bad' : 'preview'), isStart && 'start'].filter(Boolean).join(' ');
     square.tabIndex = (start ? isStart : i === CENTRE) ? 0 : -1;
     square.setAttribute('aria-label', `${COLUMNS[c]}${r + 1}, ${tile ? `${tile.blank ? 'joker' : ''} ${tile.letter === JOKER ? '' : tile.letter}, ${tilePoints(tile)} points`.trim() : isBlocked ? 'blocked' : bonus ? bonus[2] : 'empty'}`);
-    square.classList.toggle('joker', !!tile?.blank);
-    square.classList.toggle('two', !!tile && !tile.blank && tile.letter.length > 1);
-    if (tile?.blank) square.replaceChildren(JOKER_SYMBOL, el('small', { textContent: tilePoints(tile) }),
+    const showJoker = !!tile?.blank && view.jokers;
+    square.classList.toggle('joker', showJoker);
+    square.classList.toggle('doubled', view.doubled && doubled.has(i));
+    const look = state.looks[owner.get(i)];
+    square.classList.toggle('owned', !!look?.on);
+    square.removeAttribute('style');
+    if (look?.on) for (const [name, value] of Object.entries(tileLook(look.color))) square.style.setProperty(name, value);
+    square.classList.toggle('two', !!tile && !showJoker && tile.letter.length > 1);
+    if (showJoker) square.replaceChildren(JOKER_SYMBOL, el('small', { textContent: tilePoints(tile) }),
       ...(tile.letter === JOKER ? [] : [el('small', { className: 'stands-for', textContent: tile.letter })]));
-    else if (tile) square.replaceChildren(tile.letter, el('small', { textContent: tilePoints(tile) }));
-    else square.replaceChildren(isBlocked ? '' : bonus ? bonus[1] : '');
+    else if (tile) square.replaceChildren(typedAs(tile.letter), el('small', { textContent: tilePoints(tile) }));
+    else square.replaceChildren(isBlocked && view.blocked ? '' : bonus ? bonus[1] : '');
   });
 }
 
@@ -526,8 +593,34 @@ function clearMove() {
   start = tilesOnBoard().size ? null : { r: MIDDLE, c: MIDDLE };
 }
 
-function render() {
+function saveGame() {
   try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* storage unavailable */ }
+}
+
+// The on/off sliders next to the board
+function renderView() {
+  const slider = (label, color, on, change) => {
+    const input = el('input', { type: 'checkbox', checked: on });
+    input.setAttribute('role', 'switch');
+    input.onchange = () => { change(input.checked); drawBoard(checkMove()); };
+    const dot = el('i');
+    dot.style.background = color;
+    return el('label', { className: 'switch' }, input, dot, el('span', { textContent: label }));
+  };
+  $('view').replaceChildren(el('h2', { textContent: 'Show colours' }),
+    ...state.players.map((name, p) => slider(name, state.looks[p].color, state.looks[p].on,
+      on => { state.looks[p].on = on; saveGame(); })),
+    ...Object.entries(VIEW).map(([name, [label, color]]) => slider(label, color, view[name], on => {
+      view[name] = on;
+      try { localStorage.setItem(VIEW_KEY, JSON.stringify(view)); } catch { /* storage unavailable */ }
+    })));
+}
+
+function render() {
+  state.looks ??= [];
+  fillLooks();
+  saveGame();
+  renderView();
 
   const totals = state.players.map((_, p) => total(p));
   const best = Math.max(...totals);
@@ -545,7 +638,16 @@ function render() {
     input.setAttribute('aria-label', 'Player name');
     input.onchange = () => { state.players[p] = input.value.trim() || `Player ${p + 1}`; render(); };
 
-    const nameRow = el('div', { className: 'name' }, input);
+    const color = el('input', { type: 'color', value: state.looks[p].color, title: `Colour for ${name}` });
+    color.setAttribute('aria-label', `Colour for ${name}`);
+    color.oninput = () => {
+      state.looks[p].color = color.value;
+      color.closest('.player').style.setProperty('--player', color.value);
+      saveGame();
+      renderView();
+      drawBoard(checkMove());
+    };
+    const nameRow = el('div', { className: 'name' }, color, input);
     if (state.players.length > 1) {
       const remove = el('button', { className: 'x', textContent: '✕', title: `Remove ${name}` });
       remove.setAttribute('aria-label', `Remove ${name}`);
@@ -576,12 +678,14 @@ function render() {
       list.append(el('li', { className: w === editing ? 'editing' : '' }, el('span', { textContent: w.word }), el('b', { textContent: w.points }), edit, remove));
     });
 
-    return el('article', { className: 'player' + (p === state.turn ? ' active' : '') },
+    const card = el('article', { className: 'player' + (p === state.turn ? ' active' : '') },
       el('div', { className: 'top' }, nameRow,
         el('div', { className: 'total', textContent: totals[p] }),
         el('div', { className: 'status', textContent: status.join(' · ') })),
       rackView(p),
       list.children.length ? list : el('p', { className: 'empty', textContent: 'No words yet' }));
+    card.style.setProperty('--player', state.looks[p].color);
+    return card;
   }));
   updateMove();
 }
@@ -592,7 +696,7 @@ function renderTiles(move) {
     const cell = move.cells[i];
     const bonus = cell && BONUS[bonusAt(cell.r, cell.c)];
     const joker = cell ? cell.blank : marked;
-    const tile = el('button', { type: 'button', className: 'tile' + (joker ? ' joker' : '') + (letter.length > 1 ? ' two' : '') + (bonus ? ' on-' + bonus[0] : ''), title: 'Click to switch between letter and joker', disabled: letter === JOKER || !!cell && !cell.fresh },
+    const tile = el('button', { type: 'button', className: 'tile' + (joker ? ' joker' : '') + (letter.length > 1 ? ' two' : '') + (bonus ? ' on-' + bonus[0] : '') + (!move.error && isDoubled(move.cells) ? ' doubled' : ''), title: 'Click to switch between letter and joker', disabled: letter === JOKER || !!cell && !cell.fresh },
       letter === JOKER ? JOKER_SYMBOL : letter, el('small', { textContent: cell ? tilePoints(cell) : joker ? JOKER_POINTS : LETTER_POINTS[letter] ?? '' }));
     tile.setAttribute('aria-pressed', joker);
     tile.setAttribute('aria-label', letter === JOKER ? 'Joker' : `${letter}, joker`);
@@ -660,6 +764,7 @@ function removePlayer(p) {
   if (editing) clearMove();
   state.players.splice(p, 1);
   state.racks.splice(p, 1);
+  state.looks.splice(p, 1);
   drafts.splice(p, 1);
   rackNote = null;
   state.words = state.words.filter(w => w.player !== p)

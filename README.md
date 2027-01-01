@@ -19,6 +19,10 @@ Your game is saved in the browser you play in, so it is not shared between devic
 
 `DŽ`, `LJ`, `NJ` and `Đ` (or `DJ`) count as one letter. If they are two separate letters, put a dash between them: `in-jekcija`.
 
+## Colours
+
+Each player has a colour, and their words on the board use it. Click the colour next to a player's name to change it. Use the sliders beside the board to switch colours off and on.
+
 ## Squares
 
 | Square | Bonus |
