@@ -11,7 +11,7 @@ Your game is saved in the browser you play in, so it is not shared between devic
 
 ## How to play
 
-1. Add the players (up to 8) and type in their letters (up to 11 each). Type `*` for a joker.
+1. Add the players (up to 8) and type in their letters (up to 11 each). Type `#` for a joker, here and in words.
 2. Click the square where the word starts. Click it again to change the direction.
 3. Type the whole word and press Enter. The points are counted for you.
 4. To change a word that is already placed, click **Edit** next to it.

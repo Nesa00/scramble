@@ -63,9 +63,19 @@
   .cell.bs { background: #f7dc2e; font-size: 1.45cqw; font-weight: 700; box-shadow: inset 0 0 0 2px #c4202f; }
   .cell.blocked { background: repeating-linear-gradient(45deg, #1d2622 0 3px, #44524b 3px 6px); }
   .cell.filled { background: var(--tile); color: var(--tile-ink); font-size: 3.2cqw; font-weight: 700; box-shadow: inset 0 -3px var(--tile-edge); }
-  .cell.two { font-size: 2.3cqw; letter-spacing: -.03em; padding-bottom: 12%; }
+  .cell.two { font-size: 2.3cqw; letter-spacing: -.03em; }
   .tile.two { font-size: 1rem; }
   .cell.preview { background: #fff3cf; box-shadow: inset 0 0 0 2px #1d2622; }
+  /* Letters on a bonus square keep its colour as a border */
+  .cell.on-b2, .cell.on-b3, .cell.on-b4 { box-shadow: inset 0 0 0 3px var(--bonus); }
+  .cell.on-bx { box-shadow: inset 0 0 0 2px #1589cf, inset 0 0 0 4px #ffe23d; }
+  .tile.on-b2, .tile.on-b3, .tile.on-b4 { box-shadow: inset 0 0 0 3px var(--bonus); }
+  .tile.on-bx { box-shadow: inset 0 0 0 2px #1589cf, inset 0 0 0 4px #ffe23d; }
+  .cell.filled { padding: 0 20% 16% 0; }
+  .cell.filled small { right: 5%; bottom: 7%; font-size: 1.9cqw; }
+  .on-b2 small, .on-b3 small, .on-b4 small { padding: 1px 2px; border-radius: 3px 0 0; background: var(--bonus); color: #fff; font-weight: 700; }
+  .cell.on-b2 small, .cell.on-b3 small, .cell.on-b4 small, .tile.on-b2 small, .tile.on-b3 small, .tile.on-b4 small { right: 0; bottom: 0; }
+  .on-b2 { --bonus: #1276b3; } .on-b3 { --bonus: #b92c94; } .on-b4 { --bonus: #c4202f; }
   .cell.bad { background: #ffd9d2; color: #8c1d0b; box-shadow: inset 0 0 0 2px #b3301a; }
   .cell.start { outline: 3px solid #fff; outline-offset: -1px; z-index: 1; overflow: visible; }
   .cell small { position: absolute; right: 7%; bottom: 9%; font-size: 1.35cqw; font-weight: 600; }
@@ -85,7 +95,8 @@
   .status { min-height: 1.4em; padding-left: 4px; font-size: .875rem; color: var(--muted); }
   .rack { padding: 12px; border-bottom: 1px solid var(--line); }
   .rack-tiles { display: flex; flex-wrap: wrap; gap: 4px; min-height: 42px; align-items: center; color: var(--muted); font-size: .875rem; }
-  .tile.joker { font-size: .625rem; }
+  .cell.filled.joker, .tile.joker { background: #5b2a86; color: #fff; opacity: 1; }
+  .cell small.stands-for { inset: 3% auto auto 5%; padding: 0; background: none; color: #fff; font-weight: 700; }
   .rack form { display: flex; gap: 6px; padding: 0; margin: 8px 0 0; border: 0; background: none; }
   .rack input { flex: 1; min-width: 0; width: 0; min-height: 40px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); text-transform: uppercase; }
   .rack input::placeholder { text-transform: none; color: var(--muted); }
@@ -146,7 +157,7 @@ const JOKER_POINTS = 1; // whichever letter it stands for
 // Splits text into tiles. DŽ, LJ and NJ are one letter, and DJ is another way to write Đ.
 // Anything between two letters keeps them apart: N-J is N and J.
 function toLetters(text) {
-  const found = text.normalize('NFKC').toUpperCase().replace(/\?/g, '*').match(/DŽ|LJ|NJ|DJ|\p{L}|\*/gu) || [];
+  const found = text.normalize('NFKC').toUpperCase().replace(/[?#]/g, '*').match(/DŽ|LJ|NJ|DJ|\p{L}|\*/gu) || [];
   return found.map(letter => letter === 'DJ' ? 'Đ' : letter);
 }
 function pairNote(text) {
@@ -180,7 +191,9 @@ const ALL_TILES_BONUS = 50; // for playing a full hand (RACK_SIZE tiles) in one 
 // Row and column step for each direction, in the order repeated clicks go through them
 const DIRECTIONS = { right: [0, 1], down: [1, 0], left: [0, -1], up: [-1, 0] };
 const RACK_SIZE = 11; // most letters a player can hold
-const JOKER = '*'; // how a joker is stored and typed (? works too)
+const JOKER = '*'; // how a joker is stored; typed as # (* and ? work too)
+const JOKER_SYMBOL = '★';
+const typedAs = letter => letter === JOKER ? '#' : letter;
 const bonusAt = (r, c) => QUARTER[Math.min(r, SIZE - 1 - r)][Math.min(c, SIZE - 1 - c)];
 const KEY = 'scramble-board';
 const MAX_PLAYERS = 8;
@@ -208,8 +221,8 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 const total = p => state.words.reduce((sum, w) => w.player === p ? sum + w.points : sum, 0);
-const currentLetters = () => toLetters($('word').value).filter(letter => letter !== JOKER);
-const currentWord = () => currentLetters().join('');
+const currentLetters = () => toLetters($('word').value);
+const currentWord = () => currentLetters().map(typedAs).join('');
 
 let start = null;         // selected first square: { r, c }
 let jokerChoice = new Map(); // position in the typed word -> true/false when the user chose joker or not
@@ -250,7 +263,7 @@ function takeFromRack(rack, letters) {
     if (i >= 0) used.push(...left.splice(i, 1));
     return i >= 0;
   };
-  for (const { i } of letters) if (jokerChoice.get(i) === true) {
+  for (const { i, letter } of letters) if (letter === JOKER || jokerChoice.get(i) === true) {
     jokers.add(i);
     if (!take(JOKER)) missing.push('joker');
   }
@@ -275,14 +288,18 @@ function lettersToReturn() {
     });
 }
 
+// Points of one letter on its square, for example 3 on a ×3 square is 9.
+function tilePoints(t) {
+  return (t.blank ? JOKER_POINTS : LETTER_POINTS[t.letter] || 0) * (Number(bonusAt(t.r, t.c)) || 1);
+}
+
 // Points for one word. Bonus squares count for every word that passes over them,
 // also when the letter on them was placed earlier.
 function scoreWord(tiles) {
   let sum = 0, multiply = 1;
   for (const t of tiles) {
-    const bonus = bonusAt(t.r, t.c);
-    sum += (t.blank ? JOKER_POINTS : LETTER_POINTS[t.letter] || 0) * (Number(bonus) || 1);
-    if (bonus === 'X') multiply *= 2;
+    sum += tilePoints(t);
+    if (bonusAt(t.r, t.c) === 'X') multiply *= 2;
   }
   return sum * multiply;
 }
@@ -301,7 +318,7 @@ function checkMove() {
   const rack = !editing ? state.racks[player] : editing.rackBefore?.length ? [...state.racks[player], ...lettersToReturn()] : [];
   const move = { cells: [], points: 0, error: '', note: '' };
   if (!start) return { ...move, error: word ? 'Click the square where the word starts.' : '', note: 'Click the square where the word starts.' };
-  if (!word) return { ...move, note: 'Type the whole word, including letters already on the board.' };
+  if (!word) return { ...move, note: 'Type the whole word, including letters already on the board. Type # for a joker.' };
 
   const [dr, dc] = DIRECTIONS[$('dir').value];
   const [cr, cc] = [Math.abs(dc), Math.abs(dr)]; // crossing words always read right or down
@@ -320,13 +337,14 @@ function checkMove() {
     const old = at(r, c);
     if (old) {
       touches = true;
-      const bad = old.letter !== letter;
-      if (bad) move.error ||= `There is already a ${old.letter} where you need ${letter}.`;
+      // A joker on the board can stand for any letter; # can be typed for any joker
+      const bad = old.letter !== letter && old.letter !== JOKER && !(old.blank && letter === JOKER);
+      if (bad) move.error ||= `There is already a ${old.letter} where you need ${typedAs(letter)}.`;
       move.cells.push({ ...old, bad });
       if (!placedByThis(r, c)) return;
     } else if (blocked.has(r * SIZE + c)) {
-      move.error ||= `${letter} would be on a blocked square, at the start or end of another word.`;
-      move.cells.push({ r, c, letter, blank: false, fresh: true, bad: true });
+      move.error ||= `${letter === JOKER ? 'The joker' : letter} would be on a blocked square, at the start or end of another word.`;
+      move.cells.push({ r, c, letter, blank: letter === JOKER, fresh: true, bad: true });
       return;
     }
     const tile = old || { r, c, letter, blank: fromRack.jokers.has(i), fresh: true };
@@ -340,7 +358,7 @@ function checkMove() {
     if (before.length || after.length) {
       touches = true;
       crossPoints += scoreWord([...before, tile, ...after]);
-      crossWords.push([...before, tile, ...after].map(t => t.letter).join(''));
+      crossWords.push([...before, tile, ...after].map(t => typedAs(t.letter)).join(''));
     }
   });
 
@@ -356,7 +374,7 @@ function checkMove() {
   if (beside.length) touches = true;
 
   const notes = [];
-  if (beside.length) notes.push(`Right beside ${beside.map(t => t.letter).join(' and ')}, which is not counted in this word.`);
+  if (beside.length) notes.push(`Right beside ${beside.map(t => t.letter === JOKER ? 'a joker' : t.letter).join(' and ')}, which is not counted in this word.`);
   if (editing && editing.points !== move.points) notes.push(`This word had ${editing.points} points before.`);
   if (fromRack.missing.length) notes.push(`Not in ${state.players[player]}'s letters: ${fromRack.missing.join(', ')}.`);
   if (crossWords.length) notes.push(`Also makes ${crossWords.join(', ')}.`);
@@ -400,7 +418,7 @@ const axis = text => {
 $('grid').append(
   el('div', { className: 'cells' }, axis(''), ...[...COLUMNS].map(axis),
     ...squares.flatMap((square, i) => i % SIZE ? [square] : [axis(i / SIZE + 1), square])),
-  el('p', { className: 'legend', textContent: '×2, ×3 and ×4 multiply the letter. A yellow ✕ doubles the whole word. They count for every word that passes over them. Striped squares are blocked.' }));
+  el('p', { className: 'legend', textContent: '×2, ×3 and ×4 multiply the letter. A yellow ✕ doubles the whole word. They count for every word that passes over them. Striped squares are blocked. A purple ★ is a joker.' }));
 
 function drawBoard(move) {
   const tiles = tilesOnBoard();
@@ -413,10 +431,14 @@ function drawBoard(move) {
     const isBlocked = blocked.has(i);
     const bonus = BONUS[bonusAt(r, c)];
     const isStart = start && start.r === r && start.c === c;
-    square.className = ['cell', tile ? 'filled' : isBlocked ? 'blocked' : bonus?.[0], p && (p.bad ? 'bad' : 'preview'), isStart && 'start', tile?.letter.length > 1 && 'two'].filter(Boolean).join(' ');
+    square.className = ['cell', tile ? 'filled' + (bonus ? ' on-' + bonus[0] : '') : isBlocked ? 'blocked' : bonus?.[0], p && (p.bad ? 'bad' : 'preview'), isStart && 'start'].filter(Boolean).join(' ');
     square.tabIndex = (start ? isStart : i === CENTRE) ? 0 : -1;
-    square.setAttribute('aria-label', `${COLUMNS[c]}${r + 1}, ${tile ? tile.letter : isBlocked ? 'blocked' : bonus ? bonus[2] : 'empty'}`);
-    if (tile) square.replaceChildren(tile.letter, el('small', { textContent: tile.blank ? JOKER_POINTS : LETTER_POINTS[tile.letter] ?? '' }));
+    square.setAttribute('aria-label', `${COLUMNS[c]}${r + 1}, ${tile ? `${tile.blank ? 'joker' : ''} ${tile.letter === JOKER ? '' : tile.letter}, ${tilePoints(tile)} points`.trim() : isBlocked ? 'blocked' : bonus ? bonus[2] : 'empty'}`);
+    square.classList.toggle('joker', !!tile?.blank);
+    square.classList.toggle('two', !!tile && !tile.blank && tile.letter.length > 1);
+    if (tile?.blank) square.replaceChildren(JOKER_SYMBOL, el('small', { textContent: tilePoints(tile) }),
+      ...(tile.letter === JOKER ? [] : [el('small', { className: 'stands-for', textContent: tile.letter })]));
+    else if (tile) square.replaceChildren(tile.letter, el('small', { textContent: tilePoints(tile) }));
     else square.replaceChildren(isBlocked ? '' : bonus ? bonus[1] : '');
   });
 }
@@ -437,9 +459,11 @@ function updateMove() {
 function editWord(w) {
   clearMove();
   editing = w;
-  const letters = w.cells ? w.cells.map(t => t.letter) : toLetters(w.word);
+  const typed = toLetters(w.word);
+  const letters = !w.cells ? typed
+    : w.cells.map((t, i) => t.letter === JOKER && typed.length === w.cells.length ? typed[i] : t.letter);
   // Keep N and J apart if they were played as two letters
-  $('word').value = letters.map((letter, i) => i && toLetters(letters[i - 1] + letter).length < 2 ? '-' + letter : letter).join('');
+  $('word').value = letters.map((letter, i) => i && toLetters(letters[i - 1] + letter).length < 2 ? '-' + letter : typedAs(letter)).join('');
   lastLetters = currentLetters();
   start = null;
   if (w.cells) {
@@ -546,11 +570,12 @@ function render() {
 function renderTiles(move) {
   $('tiles').replaceChildren(...currentLetters().map((letter, i) => {
     const cell = move.cells[i];
-    const joker = cell ? cell.blank : jokerChoice.get(i) === true;
-    const tile = el('button', { type: 'button', className: 'tile' + (joker ? ' blank' : '') + (letter.length > 1 ? ' two' : ''), title: 'Click to switch between letter and joker', disabled: !!cell && !cell.fresh },
-      letter, el('small', { textContent: joker ? JOKER_POINTS : LETTER_POINTS[letter] ?? '' }));
+    const bonus = cell && BONUS[bonusAt(cell.r, cell.c)];
+    const joker = cell ? cell.blank : letter === JOKER || jokerChoice.get(i) === true;
+    const tile = el('button', { type: 'button', className: 'tile' + (letter === JOKER ? ' joker' : joker ? ' blank' : '') + (letter.length > 1 ? ' two' : '') + (bonus ? ' on-' + bonus[0] : ''), title: 'Click to switch between letter and joker', disabled: letter === JOKER || !!cell && !cell.fresh },
+      letter === JOKER ? JOKER_SYMBOL : letter, el('small', { textContent: cell ? tilePoints(cell) : joker ? JOKER_POINTS : LETTER_POINTS[letter] ?? '' }));
     tile.setAttribute('aria-pressed', joker);
-    tile.setAttribute('aria-label', `${letter}, joker`);
+    tile.setAttribute('aria-label', letter === JOKER ? 'Joker' : `${letter}, joker`);
     tile.onclick = () => {
       jokerChoice.set(i, !joker);
       updateMove();
@@ -578,7 +603,7 @@ function rackView(p) {
     const joker = letter === JOKER;
     const label = joker ? 'joker' : letter;
     const tile = el('button', { type: 'button', className: 'tile' + (joker ? ' joker' : letter.length > 1 ? ' two' : ''), title: `Remove ${label}` },
-      joker ? 'JOKER' : letter, el('small', { textContent: joker ? '' : LETTER_POINTS[letter] ?? '' }));
+      joker ? JOKER_SYMBOL : letter, el('small', { textContent: joker ? JOKER_POINTS : LETTER_POINTS[letter] ?? '' }));
     tile.setAttribute('aria-label', `Remove ${label} from ${name}'s letters`);
     tile.onclick = () => { rack.splice(i, 1); rackNote = null; render(); };
     return tile;
