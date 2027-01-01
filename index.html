@@ -114,6 +114,8 @@
   .name input[type=color] { flex: none; width: 34px; height: 34px; padding: 2px; border-color: var(--line); cursor: pointer; }
   .name input:hover { border-color: var(--line); }
   .total { font-size: 2.5rem; font-weight: 700; line-height: 1.1; padding-left: 4px; font-variant-numeric: tabular-nums; }
+  .score { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .score select { min-height: 34px; padding: 2px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font-size: .875rem; }
   .status { min-height: 1.4em; padding-left: 4px; font-size: .875rem; color: var(--muted); }
   .rack { padding: 12px; border-bottom: 1px solid var(--line); }
   .rack-tiles { display: flex; flex-wrap: wrap; gap: 4px; min-height: 42px; align-items: center; color: var(--muted); font-size: .875rem; }
@@ -673,6 +675,12 @@ function render() {
       nameRow.append(remove);
     }
 
+    const order = el('select', { title: 'Playing order' },
+      ...state.players.map((_, i) => el('option', { value: i, textContent: ['1st', '2nd', '3rd'][i] || `${i + 1}th` })));
+    order.value = p;
+    order.setAttribute('aria-label', `Playing order for ${name}`);
+    order.onchange = () => movePlayer(p, Number(order.value));
+
     const status = [];
     if (p === state.turn) status.push('Playing now');
     if (state.words.length && totals[p] === best) {
@@ -698,7 +706,7 @@ function render() {
 
     const card = el('article', { className: 'player' + (p === state.turn ? ' active' : '') },
       el('div', { className: 'top' }, nameRow,
-        el('div', { className: 'total', textContent: totals[p] }),
+        el('div', { className: 'score' }, el('div', { className: 'total', textContent: totals[p] }), order),
         el('div', { className: 'status', textContent: status.join(' · ') })),
       rackView(p),
       list.children.length ? list : el('p', { className: 'empty', textContent: 'No words yet' }));
@@ -775,6 +783,19 @@ function nextTurn() {
   state.turn = (state.turn + 1) % state.players.length;
   render();
   $('word').focus();
+}
+
+// Changes the playing order. Words, letters and colours move with their player.
+function movePlayer(from, to) {
+  const order = state.players.map((_, p) => p);
+  order.splice(to, 0, ...order.splice(from, 1));
+  for (const key of ['players', 'racks', 'looks']) state[key] = order.map(p => state[key][p]);
+  drafts = order.map(p => drafts[p]);
+  for (const w of state.words) w.player = order.indexOf(w.player);
+  // Before the first word the new first player starts; later the turn stays with the same player
+  state.turn = state.words.length ? order.indexOf(state.turn) : 0;
+  rackNote = null;
+  render();
 }
 
 function removePlayer(p) {
