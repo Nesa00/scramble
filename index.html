@@ -159,10 +159,10 @@ const COLUMNS = 'ABCDEFGHIJKLMNOPR'; // letters printed along the top of the boa
 const SIZE = 17;
 const MIDDLE = (SIZE - 1) / 2;
 const CENTRE = MIDDLE * SIZE + MIDDLE; // index of the centre square
-const ALL_TILES_BONUS = 50; // for playing 7 tiles in one turn
+const ALL_TILES_BONUS = 50; // for playing a full hand (RACK_SIZE tiles) in one turn
 // Row and column step for each direction, in the order repeated clicks go through them
 const DIRECTIONS = { right: [0, 1], down: [1, 0], left: [0, -1], up: [-1, 0] };
-const RACK_SIZE = 7;
+const RACK_SIZE = 11; // most letters a player can hold
 const JOKER = '*'; // how a joker is stored and typed (? works too)
 const bonusAt = (r, c) => QUARTER[Math.min(r, SIZE - 1 - r)][Math.min(c, SIZE - 1 - c)];
 const KEY = 'scramble-board';
@@ -301,12 +301,12 @@ function checkMove() {
     else if (at(start.r - dr, start.c - dc) || at(start.r + dr * n, start.c + dc * n)) move.error = 'Letters next to this word belong to it. Type the full word.';
     else if (!placed) move.error = 'This word is already on the board.';
   }
-  move.points = sum * multiply + crossPoints + (placed === 7 ? ALL_TILES_BONUS : 0);
+  move.points = sum * multiply + crossPoints + (placed === RACK_SIZE ? ALL_TILES_BONUS : 0);
 
   const notes = [];
   if (fromRack.missing.length) notes.push(`Not in ${state.players[state.turn]}'s letters: ${fromRack.missing.join(', ')}.`);
   if (crossWords.length) notes.push(`Also makes ${crossWords.join(', ')}.`);
-  if (placed === 7) notes.push(`Includes ${ALL_TILES_BONUS} for using 7 tiles.`);
+  if (placed === RACK_SIZE) notes.push(`Includes ${ALL_TILES_BONUS} for using all ${RACK_SIZE} letters.`);
   if (!tiles.size && !move.cells.some(t => t.r === MIDDLE && t.c === MIDDLE)) notes.push('The first word usually covers the centre.');
   if (tiles.size && !touches) notes.push('This word does not touch another word.');
   if (pairNote($('word').value)) notes.push(pairNote($('word').value));
