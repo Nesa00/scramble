@@ -14,6 +14,8 @@ Your game is saved in the browser you play in, so it is not shared between devic
 1. Add the players (up to 8) and type in their letters (up to 11 each). Type `*` for a joker.
 2. Click the square where the word starts. Click it again to change the direction.
 3. Type the whole word and press Enter. The points are counted for you.
+4. To change a word that is already placed, click **Edit** next to it.
+5. Use **My notes** for anything you want to remember. Notes stay when you start a new game.
 
 `DŽ`, `LJ`, `NJ` and `Đ` (or `DJ`) count as one letter. If they are two separate letters, put a dash between them: `in-jekcija`.
 
@@ -27,4 +29,4 @@ Your game is saved in the browser you play in, so it is not shared between devic
 | Yellow ✕ | Whole word ×2 |
 | Striped | Blocked: the start or end of a word |
 
-A joker is worth 1 point. Playing all 11 letters in one turn gives 50 extra points.
+Bonus squares count for every word that passes over them, not just the first one. A joker is worth 1 point. Playing all 11 letters in one turn gives 50 extra points.

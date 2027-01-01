@@ -38,8 +38,20 @@
   #tiles { display: flex; flex-wrap: wrap; gap: 4px; min-height: 42px; margin-top: 12px; align-items: center; color: var(--muted); font-size: .875rem; }
   .tile { position: relative; width: 38px; height: 42px; display: grid; place-items: center; background: var(--tile); color: var(--tile-ink); border-bottom: 3px solid var(--tile-edge); border-radius: 4px; font-size: 1.2rem; font-weight: 700; }
   .tile small { position: absolute; right: 4px; bottom: 0; font-size: .625rem; }
-  .layout { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(320px, 1fr); gap: 16px; align-items: start; }
-  @media (max-width: 820px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+  .layout { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(320px, 1fr); grid-template-rows: auto 1fr; gap: 16px; align-items: start; }
+  .side { grid-column: 2; grid-row: 1 / 3; }
+  .notes { display: grid; gap: 6px; padding: 12px 16px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; font-size: 1rem; font-weight: 600; color: var(--ink); }
+  .notes textarea { width: 100%; min-height: 160px; padding: 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); font: inherit; font-weight: 400; resize: vertical; }
+  @media (max-width: 820px) {
+    .layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
+    .side { grid-column: auto; grid-row: auto; }
+  }
+  @media (min-width: 1400px) {
+    main { max-width: 1480px; }
+    .layout { grid-template-columns: minmax(0, 1.35fr) minmax(320px, 1fr) 280px; }
+    .notes { grid-column: 3; grid-row: 1; position: sticky; top: 16px; }
+    .notes textarea { min-height: 420px; }
+  }
   #grid { container-type: inline-size; }
   .cells { display: grid; grid-template-columns: 4cqw repeat(17, minmax(0, 1fr)); gap: 2px; padding: 4px 8px 8px 4px; background: #3b171a; border-radius: 8px; }
   .axis { display: grid; place-items: center; min-height: 4cqw; color: #f4d93a; font-size: 2.1cqw; font-weight: 600; }
@@ -85,6 +97,9 @@
   li span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
   li b { font-variant-numeric: tabular-nums; }
   .x { border: 0; background: none; color: var(--muted); min-height: 36px; padding: 4px 10px; }
+  .edit { border: 0; background: none; color: var(--accent); min-height: 36px; padding: 4px 6px; font-size: .875rem; }
+  li.editing { background: var(--bg); box-shadow: inset 3px 0 var(--accent); }
+  [hidden] { display: none !important; }
   .empty { padding: 12px 16px; margin: 0; color: var(--muted); font-size: .875rem; }
 </style>
 </head>
@@ -99,7 +114,7 @@
 
   <div class="layout">
   <section id="grid" aria-label="Game board"></section>
-  <div>
+  <div class="side">
   <form id="form" autocomplete="off">
     <div class="fields">
       <label>Player <select id="player"></select></label>
@@ -108,6 +123,7 @@
       <label class="points">Points <input id="points" type="number" step="1" required></label>
       <button class="primary" id="add">Add word</button>
       <button type="button" id="pass">Pass turn</button>
+      <button type="button" id="cancel" hidden>Cancel</button>
     </div>
     <div id="tiles"></div>
     <p id="message" role="status"></p>
@@ -115,6 +131,7 @@
 
   <section id="board" aria-label="Scores"></section>
   </div>
+  <label class="notes">My notes <textarea id="notes" placeholder="Write anything here"></textarea></label>
   </div>
 </main>
 
@@ -196,20 +213,24 @@ const currentWord = () => currentLetters().join('');
 
 let start = null;         // selected first square: { r, c }
 let jokerChoice = new Map(); // position in the typed word -> true/false when the user chose joker or not
+let lastLetters = [];     // the typed word before the latest change
+let editing = null;       // the placed word being edited, one of state.words
 let drafts = [];          // letters typed in each rack box but not added yet
 let rackNote = null;      // { player, text } shown under one rack
 
 // The board is built from the played words, so deleting a word keeps letters other words share.
-function tilesOnBoard() {
+// While a word is being edited, the board shows only the other words.
+const otherWords = () => state.words.filter(w => w !== editing);
+function tilesOnBoard(words = otherWords()) {
   const tiles = new Map();
-  for (const w of state.words) for (const t of w.cells || []) tiles.set(t.r * SIZE + t.c, t);
+  for (const w of words) for (const t of w.cells || []) tiles.set(t.r * SIZE + t.c, t);
   return tiles;
 }
 
 // The squares just before and after each played word: nothing can be placed there.
 function blockedSquares(tiles) {
   const blocked = new Set();
-  for (const { cells } of state.words) {
+  for (const { cells } of otherWords()) {
     if (!cells || cells.length < 2) continue;
     const first = cells[0], last = cells[cells.length - 1];
     const dr = cells[1].r - first.r, dc = cells[1].c - first.c;
@@ -223,8 +244,12 @@ function blockedSquares(tiles) {
 // Takes the new letters of a word from a rack. A joker covers a letter the player lacks.
 function takeFromRack(rack, letters) {
   const left = [...rack];
-  const jokers = new Set(), missing = [];
-  const take = tile => { const i = left.indexOf(tile); if (i >= 0) left.splice(i, 1); return i >= 0; };
+  const jokers = new Set(), missing = [], used = [];
+  const take = tile => {
+    const i = left.indexOf(tile);
+    if (i >= 0) used.push(...left.splice(i, 1));
+    return i >= 0;
+  };
   for (const { i } of letters) if (jokerChoice.get(i) === true) {
     jokers.add(i);
     if (!take(JOKER)) missing.push('joker');
@@ -234,7 +259,32 @@ function takeFromRack(rack, letters) {
     if (jokerChoice.get(i) !== false && take(JOKER)) jokers.add(i);
     else missing.push(letter);
   }
-  return { left, jokers, missing: rack.length ? missing : [] }; // an empty rack means letters are not tracked
+  return { left, used, jokers, missing: rack.length ? missing : [] }; // an empty rack means letters are not tracked
+}
+
+// Letters the edited word took from its player's rack, except those other words now use too.
+function lettersToReturn() {
+  const others = tilesOnBoard();
+  const before = [...editing.rackBefore || []];
+  return (editing.cells || []).filter(t => !others.has(t.r * SIZE + t.c))
+    .map(t => t.blank ? JOKER : t.letter)
+    .filter(tile => {
+      const i = before.indexOf(tile);
+      if (i >= 0) before.splice(i, 1);
+      return i >= 0;
+    });
+}
+
+// Points for one word. Bonus squares count for every word that passes over them,
+// also when the letter on them was placed earlier.
+function scoreWord(tiles) {
+  let sum = 0, multiply = 1;
+  for (const t of tiles) {
+    const bonus = bonusAt(t.r, t.c);
+    sum += (t.blank ? JOKER_POINTS : LETTER_POINTS[t.letter] || 0) * (Number(bonus) || 1);
+    if (bonus === 'X') multiply *= 2;
+  }
+  return sum * multiply;
 }
 
 // Checks the typed word at the selected square and works out its points.
@@ -243,7 +293,12 @@ function checkMove() {
   const tiles = tilesOnBoard();
   const blocked = blockedSquares(tiles);
   const at = (r, c) => r >= 0 && c >= 0 && r < SIZE && c < SIZE ? tiles.get(r * SIZE + c) : undefined;
-  const value = t => t.blank ? JOKER_POINTS : LETTER_POINTS[t.letter] || 0;
+  // An edited word is scored as on the turn it was played: later words do not add to it.
+  const earlier = editing ? tilesOnBoard(state.words.slice(0, state.words.indexOf(editing))) : tiles;
+  const placedBefore = (r, c) => r >= 0 && c >= 0 && r < SIZE && c < SIZE ? earlier.get(r * SIZE + c) : undefined;
+  const placedByThis = (r, c) => !!editing?.cells?.some(t => t.r === r && t.c === c) && !placedBefore(r, c);
+  const player = editing ? editing.player : state.turn;
+  const rack = !editing ? state.racks[player] : editing.rackBefore?.length ? [...state.racks[player], ...lettersToReturn()] : [];
   const move = { cells: [], points: 0, error: '', note: '' };
   if (!start) return { ...move, error: word ? 'Click the square where the word starts.' : '', note: 'Click the square where the word starts.' };
   if (!word) return { ...move, note: 'Type the whole word, including letters already on the board.' };
@@ -251,12 +306,13 @@ function checkMove() {
   const [dr, dc] = DIRECTIONS[$('dir').value];
   const [cr, cc] = [Math.abs(dc), Math.abs(dr)]; // crossing words always read right or down
   const letters = currentLetters();
-  let sum = 0, multiply = 1, placed = 0, crossPoints = 0, touches = false;
+  let placed = 0, crossPoints = 0, touches = false;
   const crossWords = [];
-  const fromRack = takeFromRack(state.racks[state.turn], letters
+  const fromRack = takeFromRack(rack, letters
     .map((letter, i) => ({ letter, i }))
     .filter(({ i }) => !at(start.r + dr * i, start.c + dc * i)));
   move.rackLeft = fromRack.left;
+  move.rackUsed = fromRack.used;
 
   letters.forEach((letter, i) => {
     const r = start.r + dr * i, c = start.c + dc * i;
@@ -267,30 +323,23 @@ function checkMove() {
       const bad = old.letter !== letter;
       if (bad) move.error ||= `There is already a ${old.letter} where you need ${letter}.`;
       move.cells.push({ ...old, bad });
-      sum += value(old);
-      return;
-    }
-    if (blocked.has(r * SIZE + c)) {
+      if (!placedByThis(r, c)) return;
+    } else if (blocked.has(r * SIZE + c)) {
       move.error ||= `${letter} would be on a blocked square, at the start or end of another word.`;
       move.cells.push({ r, c, letter, blank: false, fresh: true, bad: true });
       return;
     }
-    const tile = { r, c, letter, blank: fromRack.jokers.has(i), fresh: true };
-    move.cells.push(tile);
+    const tile = old || { r, c, letter, blank: fromRack.jokers.has(i), fresh: true };
+    if (!old) move.cells.push(tile);
     placed++;
-    const bonus = bonusAt(r, c);
-    const tilePoints = value(tile) * (Number(bonus) || 1);
-    const wordTimes = bonus === 'X' ? 2 : 1;
-    sum += tilePoints;
-    multiply *= wordTimes;
 
     // Crossing word made by this new tile
     const before = [], after = [];
-    for (let k = 1, t; (t = at(r - cr * k, c - cc * k)); k++) before.unshift(t);
-    for (let k = 1, t; (t = at(r + cr * k, c + cc * k)); k++) after.push(t);
+    for (let k = 1, t; (t = placedBefore(r - cr * k, c - cc * k)); k++) before.unshift(t);
+    for (let k = 1, t; (t = placedBefore(r + cr * k, c + cc * k)); k++) after.push(t);
     if (before.length || after.length) {
       touches = true;
-      crossPoints += ([...before, ...after].reduce((n, t) => n + value(t), 0) + tilePoints) * wordTimes;
+      crossPoints += scoreWord([...before, tile, ...after]);
       crossWords.push([...before, tile, ...after].map(t => t.letter).join(''));
     }
   });
@@ -298,13 +347,18 @@ function checkMove() {
   const n = letters.length;
   if (!move.error) {
     if (n < 2) move.error = 'A word needs at least 2 letters.';
-    else if (at(start.r - dr, start.c - dc) || at(start.r + dr * n, start.c + dc * n)) move.error = 'Letters next to this word belong to it. Type the full word.';
-    else if (!placed) move.error = 'This word is already on the board.';
+    else if (!placed && !editing) move.error = 'This word is already on the board.';
   }
-  move.points = sum * multiply + crossPoints + (placed === RACK_SIZE ? ALL_TILES_BONUS : 0);
+  move.points = scoreWord(move.cells) + crossPoints + (placed === RACK_SIZE ? ALL_TILES_BONUS : 0);
+
+  // Words may start or end right beside a letter of another word; it is not part of this word
+  const beside = [at(start.r - dr, start.c - dc), at(start.r + dr * n, start.c + dc * n)].filter(Boolean);
+  if (beside.length) touches = true;
 
   const notes = [];
-  if (fromRack.missing.length) notes.push(`Not in ${state.players[state.turn]}'s letters: ${fromRack.missing.join(', ')}.`);
+  if (beside.length) notes.push(`Right beside ${beside.map(t => t.letter).join(' and ')}, which is not counted in this word.`);
+  if (editing && editing.points !== move.points) notes.push(`This word had ${editing.points} points before.`);
+  if (fromRack.missing.length) notes.push(`Not in ${state.players[player]}'s letters: ${fromRack.missing.join(', ')}.`);
   if (crossWords.length) notes.push(`Also makes ${crossWords.join(', ')}.`);
   if (placed === RACK_SIZE) notes.push(`Includes ${ALL_TILES_BONUS} for using all ${RACK_SIZE} letters.`);
   if (!tiles.size && !move.cells.some(t => t.r === MIDDLE && t.c === MIDDLE)) notes.push('The first word usually covers the centre.');
@@ -346,7 +400,7 @@ const axis = text => {
 $('grid').append(
   el('div', { className: 'cells' }, axis(''), ...[...COLUMNS].map(axis),
     ...squares.flatMap((square, i) => i % SIZE ? [square] : [axis(i / SIZE + 1), square])),
-  el('p', { className: 'legend', textContent: '×2, ×3 and ×4 multiply the letter. A yellow ✕ doubles the whole word. Striped squares are blocked.' }));
+  el('p', { className: 'legend', textContent: '×2, ×3 and ×4 multiply the letter. A yellow ✕ doubles the whole word. They count for every word that passes over them. Striped squares are blocked.' }));
 
 function drawBoard(move) {
   const tiles = tilesOnBoard();
@@ -379,7 +433,51 @@ function updateMove() {
   renderTiles(move);
 }
 
+// Loads a placed word back into the form.
+function editWord(w) {
+  clearMove();
+  editing = w;
+  const letters = w.cells ? w.cells.map(t => t.letter) : toLetters(w.word);
+  // Keep N and J apart if they were played as two letters
+  $('word').value = letters.map((letter, i) => i && toLetters(letters[i - 1] + letter).length < 2 ? '-' + letter : letter).join('');
+  lastLetters = currentLetters();
+  start = null;
+  if (w.cells) {
+    const [a, b] = w.cells;
+    start = { r: a.r, c: a.c };
+    $('dir').value = Object.keys(DIRECTIONS).find(name => DIRECTIONS[name][0] === b.r - a.r && DIRECTIONS[name][1] === b.c - a.c);
+    w.cells.forEach((t, i) => jokerChoice.set(i, !!t.blank));
+  }
+  render();
+  $('form').scrollIntoView({ block: 'nearest' });
+  $('word').focus();
+}
+
+function saveEdit(move) {
+  if (editing.rackBefore?.length) {
+    const returned = lettersToReturn();
+    const swap = rack => {
+      const result = [...rack, ...returned];
+      for (const tile of move.rackUsed) {
+        const i = result.indexOf(tile);
+        if (i >= 0) result.splice(i, 1);
+      }
+      return result;
+    };
+    const p = editing.player;
+    state.racks[p] = swap(state.racks[p]);
+    // Keep undo correct for the words this player placed later
+    for (const w of state.words.slice(state.words.indexOf(editing) + 1)) {
+      if (w.player === p && w.rackBefore?.length) w.rackBefore = swap(w.rackBefore);
+    }
+  }
+  Object.assign(editing, { word: currentWord(), points: Number($('points').value), cells: cellsToSave(move) });
+}
+const cellsToSave = move => move.cells.map(({ r, c, letter, blank }) => ({ r, c, letter, blank }));
+
 function clearMove() {
+  editing = null;
+  lastLetters = [];
   $('word').value = '';
   jokerChoice.clear();
   start = tilesOnBoard().size ? null : { r: MIDDLE, c: MIDDLE };
@@ -391,7 +489,11 @@ function render() {
   const totals = state.players.map((_, p) => total(p));
   const best = Math.max(...totals);
   $('player').replaceChildren(...state.players.map((name, p) => el('option', { value: p, textContent: name })));
-  $('player').value = state.turn;
+  $('player').value = editing ? editing.player : state.turn;
+  $('player').disabled = !!editing;
+  $('add').textContent = editing ? 'Save word' : 'Add word';
+  $('pass').hidden = !!editing;
+  $('cancel').hidden = !editing;
   $('undo').disabled = !state.words.length;
   $('addPlayer').disabled = state.players.length >= MAX_PLAYERS;
 
@@ -422,9 +524,13 @@ function render() {
       remove.onclick = () => {
         if (i === state.words.length - 1) restoreRack(w);
         state.words.splice(i, 1);
+        if (w === editing) clearMove();
         render();
       };
-      list.append(el('li', {}, el('span', { textContent: w.word }), el('b', { textContent: w.points }), remove));
+      const edit = el('button', { className: 'edit', textContent: 'Edit' });
+      edit.setAttribute('aria-label', `Edit ${w.word}`);
+      edit.onclick = () => editWord(w);
+      list.append(el('li', { className: w === editing ? 'editing' : '' }, el('span', { textContent: w.word }), el('b', { textContent: w.points }), edit, remove));
     });
 
     return el('article', { className: 'player' + (p === state.turn ? ' active' : '') },
@@ -456,7 +562,7 @@ function renderTiles(move) {
 
 function addLetters(p, text) {
   const typed = toLetters(text);
-  const room = RACK_SIZE - state.racks[p].length;
+  const room = Math.max(0, RACK_SIZE - state.racks[p].length);
   const extra = typed.slice(room);
   state.racks[p].push(...typed.slice(0, room));
   rackNote = extra.length ? { player: p, text: `A player can hold ${RACK_SIZE} letters. Not added: ${extra.map(c => c === JOKER ? 'joker' : c).join(', ')}.` }
@@ -503,6 +609,7 @@ function nextTurn() {
 
 function removePlayer(p) {
   if (state.words.some(w => w.player === p) && !confirm(`Remove ${state.players[p]} and their words?`)) return;
+  if (editing) clearMove();
   state.players.splice(p, 1);
   state.racks.splice(p, 1);
   drafts.splice(p, 1);
@@ -515,8 +622,16 @@ function removePlayer(p) {
 }
 
 $('word').oninput = () => {
-  const length = currentLetters().length;
-  jokerChoice = new Map([...jokerChoice].filter(([i]) => i < length));
+  // Joker choices stay with their letters when other letters are added, removed or changed
+  const now = currentLetters(), was = lastLetters;
+  const shorter = Math.min(now.length, was.length);
+  let same = 0, sameEnd = 0;
+  while (same < shorter && now[same] === was[same]) same++;
+  while (sameEnd < shorter - same && now[now.length - 1 - sameEnd] === was[was.length - 1 - sameEnd]) sameEnd++;
+  jokerChoice = new Map([...jokerChoice]
+    .filter(([i]) => i < same || i >= was.length - sameEnd)
+    .map(([i, joker]) => [i < same ? i : i + now.length - was.length, joker]));
+  lastLetters = now;
   updateMove();
 };
 $('dir').onchange = updateMove;
@@ -526,9 +641,15 @@ $('form').onsubmit = e => {
   const word = currentWord();
   const move = checkMove();
   if (!word || !start || move.error) return $('word').focus();
+  if (editing) {
+    saveEdit(move);
+    rackNote = null;
+    clearMove();
+    return render();
+  }
   state.words.push({
     player: state.turn, word, points: Number($('points').value),
-    cells: move.cells.map(({ r, c, letter, blank }) => ({ r, c, letter, blank })),
+    cells: cellsToSave(move),
     rackBefore: state.racks[state.turn]
   });
   state.racks[state.turn] = move.rackLeft;
@@ -537,6 +658,7 @@ $('form').onsubmit = e => {
   nextTurn();
 };
 $('pass').onclick = nextTurn;
+$('cancel').onclick = () => { clearMove(); render(); };
 $('undo').onclick = () => {
   const last = state.words.pop();
   restoreRack(last);
@@ -560,6 +682,13 @@ $('newGame').onclick = () => {
   state.turn = 0;
   render();
   $('word').focus();
+};
+
+// Notes are kept apart from the game, so a new game does not clear them
+const NOTES_KEY = 'scramble-notes';
+try { $('notes').value = localStorage.getItem(NOTES_KEY) || ''; } catch { /* storage unavailable */ }
+$('notes').oninput = () => {
+  try { localStorage.setItem(NOTES_KEY, $('notes').value); } catch { /* storage unavailable */ }
 };
 
 clearMove();
