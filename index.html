@@ -1,0 +1,569 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scramble score board</title>
+<style>
+  :root {
+    --bg: #eef2ef; --panel: #fff; --ink: #1c2b25; --muted: #5d6f67;
+    --line: #d3ddd7; --accent: #17694a; --on-accent: #fff;
+    --tile: #f2dfb4; --tile-edge: #cfb478; --tile-ink: #3a2c10;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14201b; --panel: #1d2c26; --ink: #e8f0ec; --muted: #9fb3a9;
+      --line: #33463e; --accent: #6fcfa5; --on-accent: #10241b;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.45 "Segoe UI", system-ui, sans-serif; }
+  main { max-width: 1180px; margin: 0 auto; padding: 24px 16px 48px; }
+  header { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 16px; }
+  h1 { font-size: 1.5rem; margin: 0 auto 0 0; }
+  button, input, select { font: inherit; color: inherit; }
+  button { min-height: 40px; padding: 6px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); cursor: pointer; }
+  button:hover:not(:disabled) { border-color: var(--accent); }
+  button:disabled { opacity: .45; cursor: default; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  form, .player { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+  form { padding: 16px; margin-bottom: 16px; }
+  .fields { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
+  label { display: grid; gap: 4px; font-size: .875rem; color: var(--muted); }
+  label input, label select { min-height: 40px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); font-size: 1rem; }
+  .word { flex: 1 1 200px; min-width: 0; }
+  .word input { width: 100%; text-transform: uppercase; }
+  .points input { width: 90px; }
+  #tiles { display: flex; flex-wrap: wrap; gap: 4px; min-height: 42px; margin-top: 12px; align-items: center; color: var(--muted); font-size: .875rem; }
+  .tile { position: relative; width: 38px; height: 42px; display: grid; place-items: center; background: var(--tile); color: var(--tile-ink); border-bottom: 3px solid var(--tile-edge); border-radius: 4px; font-size: 1.2rem; font-weight: 700; }
+  .tile small { position: absolute; right: 4px; bottom: 0; font-size: .625rem; }
+  .layout { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(320px, 1fr); gap: 16px; align-items: start; }
+  @media (max-width: 820px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+  #grid { container-type: inline-size; }
+  .cells { display: grid; grid-template-columns: 4cqw repeat(17, minmax(0, 1fr)); gap: 2px; padding: 4px 8px 8px 4px; background: #3b171a; border-radius: 8px; }
+  .axis { display: grid; place-items: center; min-height: 4cqw; color: #f4d93a; font-size: 2.1cqw; font-weight: 600; }
+  .legend { margin: 8px 0 0; font-size: .875rem; color: var(--muted); }
+  .cell { position: relative; min-height: 0; padding: 0; aspect-ratio: 1; display: grid; place-items: center; border: 0; border-radius: 2px; background: #16a067; color: #24332c; font-size: 1.8cqw; line-height: 1; overflow: hidden; }
+  .cell.b2 { background: #6cc9f5; } .cell.b3 { background: #e070c0; } .cell.b4 { background: #c4202f; color: #fff; }
+  .cell.b2, .cell.b3, .cell.b4 { font-size: 2.2cqw; font-weight: 600; }
+  .cell.bx { background: #1589cf; color: #ffe23d; font-size: 4cqw; font-weight: 700; }
+  .cell.bs { background: #f7dc2e; font-size: 1.45cqw; font-weight: 700; box-shadow: inset 0 0 0 2px #c4202f; }
+  .cell.blocked { background: repeating-linear-gradient(45deg, #1d2622 0 3px, #44524b 3px 6px); }
+  .cell.filled { background: var(--tile); color: var(--tile-ink); font-size: 3.2cqw; font-weight: 700; box-shadow: inset 0 -3px var(--tile-edge); }
+  .cell.two { font-size: 2.3cqw; letter-spacing: -.03em; padding-bottom: 12%; }
+  .tile.two { font-size: 1rem; }
+  .cell.preview { background: #fff3cf; box-shadow: inset 0 0 0 2px #1d2622; }
+  .cell.bad { background: #ffd9d2; color: #8c1d0b; box-shadow: inset 0 0 0 2px #b3301a; }
+  .cell.start { outline: 3px solid #fff; outline-offset: -1px; z-index: 1; overflow: visible; }
+  .cell small { position: absolute; right: 7%; bottom: 9%; font-size: 1.35cqw; font-weight: 600; }
+  button.tile { min-height: 0; padding: 0; border-width: 0 0 3px; }
+  .tile.blank { opacity: .65; border-bottom-style: dashed; }
+  #message { min-height: 1.45em; margin: 12px 0 0; font-size: .875rem; }
+  #message.error { color: #b3301a; }
+  @media (prefers-color-scheme: dark) { #message.error { color: #ff9d8a; } }
+  #board { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; align-items: start; }
+  .player { overflow: hidden; }
+  .player.active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .top { padding: 12px; border-bottom: 1px solid var(--line); }
+  .name { display: flex; gap: 4px; }
+  .name input { flex: 1; min-width: 0; border: 1px solid transparent; border-radius: 4px; background: none; font-weight: 600; padding: 4px; }
+  .name input:hover { border-color: var(--line); }
+  .total { font-size: 2.5rem; font-weight: 700; line-height: 1.1; padding-left: 4px; font-variant-numeric: tabular-nums; }
+  .status { min-height: 1.4em; padding-left: 4px; font-size: .875rem; color: var(--muted); }
+  .rack { padding: 12px; border-bottom: 1px solid var(--line); }
+  .rack-tiles { display: flex; flex-wrap: wrap; gap: 4px; min-height: 42px; align-items: center; color: var(--muted); font-size: .875rem; }
+  .tile.joker { font-size: .625rem; }
+  .rack form { display: flex; gap: 6px; padding: 0; margin: 8px 0 0; border: 0; background: none; }
+  .rack input { flex: 1; min-width: 0; width: 0; min-height: 40px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); text-transform: uppercase; }
+  .rack input::placeholder { text-transform: none; color: var(--muted); }
+  .rack form button { padding: 6px 10px; }
+  .rack-note { margin: 6px 0 0; font-size: .875rem; color: var(--muted); }
+  ol { list-style: none; margin: 0; padding: 0; }
+  li { display: flex; align-items: center; gap: 8px; padding: 4px 4px 4px 16px; border-bottom: 1px solid var(--line); }
+  li:last-child { border: 0; }
+  li span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  li b { font-variant-numeric: tabular-nums; }
+  .x { border: 0; background: none; color: var(--muted); min-height: 36px; padding: 4px 10px; }
+  .empty { padding: 12px 16px; margin: 0; color: var(--muted); font-size: .875rem; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Scramble score board</h1>
+    <button id="addPlayer">Add player</button>
+    <button id="undo">Undo last word</button>
+    <button id="newGame">New game</button>
+  </header>
+
+  <div class="layout">
+  <section id="grid" aria-label="Game board"></section>
+  <div>
+  <form id="form" autocomplete="off">
+    <div class="fields">
+      <label>Player <select id="player"></select></label>
+      <label class="word">Word <input id="word" maxlength="40" spellcheck="false" autofocus></label>
+      <label>Direction <select id="dir"><option value="right">→ Left to right</option><option value="down">↓ Top to bottom</option><option value="left">← Right to left</option><option value="up">↑ Bottom to top</option></select></label>
+      <label class="points">Points <input id="points" type="number" step="1" required></label>
+      <button class="primary" id="add">Add word</button>
+      <button type="button" id="pass">Pass turn</button>
+    </div>
+    <div id="tiles"></div>
+    <p id="message" role="status"></p>
+  </form>
+
+  <section id="board" aria-label="Scores"></section>
+  </div>
+  </div>
+</main>
+
+<script>
+// Points printed on the tiles of this game.
+const LETTER_POINTS = {
+  A:1, B:2, C:3, Č:4, Ć:4, D:2, DŽ:5, Đ:5, E:1, F:4, G:2, H:4, I:1, J:2, K:1, L:2, LJ:4,
+  M:2, N:1, NJ:3, O:1, P:1, R:1, S:1, Š:3, T:1, U:1, V:2, Z:3, Ž:4
+};
+const JOKER_POINTS = 1; // whichever letter it stands for
+
+// Splits text into tiles. DŽ, LJ and NJ are one letter, and DJ is another way to write Đ.
+// Anything between two letters keeps them apart: N-J is N and J.
+function toLetters(text) {
+  const found = text.normalize('NFKC').toUpperCase().replace(/\?/g, '*').match(/DŽ|LJ|NJ|DJ|\p{L}|\*/gu) || [];
+  return found.map(letter => letter === 'DJ' ? 'Đ' : letter);
+}
+function pairNote(text) {
+  const pair = text.normalize('NFKC').toUpperCase().match(/DŽ|LJ|NJ|DJ/)?.[0];
+  return pair ? `${pair} counts as one letter. For two letters, type ${pair[0]}-${pair[1]}.` : '';
+}
+
+// Top-left quarter of the board, mirrored to the other three.
+// The last row and column are the middle of the board.
+// 2, 3, 4 = letter times 2, 3, 4; X = whole word times 2; S = start, no bonus
+const QUARTER = [
+  '4...2...4',
+  '.........',
+  '..3...2.X',
+  '.........',
+  '2...2...2',
+  '.........',
+  '..2...2..',
+  '.........',
+  '4.X.2...S'
+];
+const BONUS = {
+  2: ['b2', '×2', 'letter times 2'], 3: ['b3', '×3', 'letter times 3'], 4: ['b4', '×4', 'letter times 4'],
+  X: ['bx', '✕', 'word times 2'], S: ['bs', 'START', 'start']
+};
+const COLUMNS = 'ABCDEFGHIJKLMNOPR'; // letters printed along the top of the board
+const SIZE = 17;
+const MIDDLE = (SIZE - 1) / 2;
+const CENTRE = MIDDLE * SIZE + MIDDLE; // index of the centre square
+const ALL_TILES_BONUS = 50; // for playing 7 tiles in one turn
+// Row and column step for each direction, in the order repeated clicks go through them
+const DIRECTIONS = { right: [0, 1], down: [1, 0], left: [0, -1], up: [-1, 0] };
+const RACK_SIZE = 7;
+const JOKER = '*'; // how a joker is stored and typed (? works too)
+const bonusAt = (r, c) => QUARTER[Math.min(r, SIZE - 1 - r)][Math.min(c, SIZE - 1 - c)];
+const KEY = 'scramble-board';
+const MAX_PLAYERS = 8;
+const $ = id => document.getElementById(id);
+
+// words: [{ player, word, points, cells: [{ r, c, letter, blank }], rackBefore }] in the order they were played
+// racks: one list of letters per player; '*' is a joker
+let state = { players: ['Player 1', 'Player 2'], words: [], turn: 0, size: SIZE };
+try {
+  const saved = JSON.parse(localStorage.getItem(KEY));
+  if (saved && saved.players.length && Array.isArray(saved.words)) state = saved;
+} catch { /* no usable saved game: start fresh */ }
+
+state.racks ??= state.players.map(() => []);
+if (state.size !== SIZE) {
+  // Games saved on the old 15x15 board: move words to the same place around the centre
+  const shift = (SIZE - (state.size || 15)) / 2;
+  for (const w of state.words) for (const t of w.cells || []) { t.r += shift; t.c += shift; }
+  state.size = SIZE;
+}
+
+function el(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+}
+const total = p => state.words.reduce((sum, w) => w.player === p ? sum + w.points : sum, 0);
+const currentLetters = () => toLetters($('word').value).filter(letter => letter !== JOKER);
+const currentWord = () => currentLetters().join('');
+
+let start = null;         // selected first square: { r, c }
+let jokerChoice = new Map(); // position in the typed word -> true/false when the user chose joker or not
+let drafts = [];          // letters typed in each rack box but not added yet
+let rackNote = null;      // { player, text } shown under one rack
+
+// The board is built from the played words, so deleting a word keeps letters other words share.
+function tilesOnBoard() {
+  const tiles = new Map();
+  for (const w of state.words) for (const t of w.cells || []) tiles.set(t.r * SIZE + t.c, t);
+  return tiles;
+}
+
+// The squares just before and after each played word: nothing can be placed there.
+function blockedSquares(tiles) {
+  const blocked = new Set();
+  for (const { cells } of state.words) {
+    if (!cells || cells.length < 2) continue;
+    const first = cells[0], last = cells[cells.length - 1];
+    const dr = cells[1].r - first.r, dc = cells[1].c - first.c;
+    for (const [r, c] of [[first.r - dr, first.c - dc], [last.r + dr, last.c + dc]]) {
+      if (r >= 0 && c >= 0 && r < SIZE && c < SIZE && !tiles.has(r * SIZE + c)) blocked.add(r * SIZE + c);
+    }
+  }
+  return blocked;
+}
+
+// Takes the new letters of a word from a rack. A joker covers a letter the player lacks.
+function takeFromRack(rack, letters) {
+  const left = [...rack];
+  const jokers = new Set(), missing = [];
+  const take = tile => { const i = left.indexOf(tile); if (i >= 0) left.splice(i, 1); return i >= 0; };
+  for (const { i } of letters) if (jokerChoice.get(i) === true) {
+    jokers.add(i);
+    if (!take(JOKER)) missing.push('joker');
+  }
+  for (const { i, letter } of letters) {
+    if (jokers.has(i) || take(letter)) continue;
+    if (jokerChoice.get(i) !== false && take(JOKER)) jokers.add(i);
+    else missing.push(letter);
+  }
+  return { left, jokers, missing: rack.length ? missing : [] }; // an empty rack means letters are not tracked
+}
+
+// Checks the typed word at the selected square and works out its points.
+function checkMove() {
+  const word = currentWord();
+  const tiles = tilesOnBoard();
+  const blocked = blockedSquares(tiles);
+  const at = (r, c) => r >= 0 && c >= 0 && r < SIZE && c < SIZE ? tiles.get(r * SIZE + c) : undefined;
+  const value = t => t.blank ? JOKER_POINTS : LETTER_POINTS[t.letter] || 0;
+  const move = { cells: [], points: 0, error: '', note: '' };
+  if (!start) return { ...move, error: word ? 'Click the square where the word starts.' : '', note: 'Click the square where the word starts.' };
+  if (!word) return { ...move, note: 'Type the whole word, including letters already on the board.' };
+
+  const [dr, dc] = DIRECTIONS[$('dir').value];
+  const [cr, cc] = [Math.abs(dc), Math.abs(dr)]; // crossing words always read right or down
+  const letters = currentLetters();
+  let sum = 0, multiply = 1, placed = 0, crossPoints = 0, touches = false;
+  const crossWords = [];
+  const fromRack = takeFromRack(state.racks[state.turn], letters
+    .map((letter, i) => ({ letter, i }))
+    .filter(({ i }) => !at(start.r + dr * i, start.c + dc * i)));
+  move.rackLeft = fromRack.left;
+
+  letters.forEach((letter, i) => {
+    const r = start.r + dr * i, c = start.c + dc * i;
+    if (r < 0 || c < 0 || r >= SIZE || c >= SIZE) { move.error = 'The word does not fit on the board.'; return; }
+    const old = at(r, c);
+    if (old) {
+      touches = true;
+      const bad = old.letter !== letter;
+      if (bad) move.error ||= `There is already a ${old.letter} where you need ${letter}.`;
+      move.cells.push({ ...old, bad });
+      sum += value(old);
+      return;
+    }
+    if (blocked.has(r * SIZE + c)) {
+      move.error ||= `${letter} would be on a blocked square, at the start or end of another word.`;
+      move.cells.push({ r, c, letter, blank: false, fresh: true, bad: true });
+      return;
+    }
+    const tile = { r, c, letter, blank: fromRack.jokers.has(i), fresh: true };
+    move.cells.push(tile);
+    placed++;
+    const bonus = bonusAt(r, c);
+    const tilePoints = value(tile) * (Number(bonus) || 1);
+    const wordTimes = bonus === 'X' ? 2 : 1;
+    sum += tilePoints;
+    multiply *= wordTimes;
+
+    // Crossing word made by this new tile
+    const before = [], after = [];
+    for (let k = 1, t; (t = at(r - cr * k, c - cc * k)); k++) before.unshift(t);
+    for (let k = 1, t; (t = at(r + cr * k, c + cc * k)); k++) after.push(t);
+    if (before.length || after.length) {
+      touches = true;
+      crossPoints += ([...before, ...after].reduce((n, t) => n + value(t), 0) + tilePoints) * wordTimes;
+      crossWords.push([...before, tile, ...after].map(t => t.letter).join(''));
+    }
+  });
+
+  const n = letters.length;
+  if (!move.error) {
+    if (n < 2) move.error = 'A word needs at least 2 letters.';
+    else if (at(start.r - dr, start.c - dc) || at(start.r + dr * n, start.c + dc * n)) move.error = 'Letters next to this word belong to it. Type the full word.';
+    else if (!placed) move.error = 'This word is already on the board.';
+  }
+  move.points = sum * multiply + crossPoints + (placed === 7 ? ALL_TILES_BONUS : 0);
+
+  const notes = [];
+  if (fromRack.missing.length) notes.push(`Not in ${state.players[state.turn]}'s letters: ${fromRack.missing.join(', ')}.`);
+  if (crossWords.length) notes.push(`Also makes ${crossWords.join(', ')}.`);
+  if (placed === 7) notes.push(`Includes ${ALL_TILES_BONUS} for using 7 tiles.`);
+  if (!tiles.size && !move.cells.some(t => t.r === MIDDLE && t.c === MIDDLE)) notes.push('The first word usually covers the centre.');
+  if (tiles.size && !touches) notes.push('This word does not touch another word.');
+  if (pairNote($('word').value)) notes.push(pairNote($('word').value));
+  move.note = notes.join(' ');
+  return move;
+}
+
+const squares = Array.from({ length: SIZE * SIZE }, (_, i) => {
+  const r = Math.floor(i / SIZE), c = i % SIZE;
+  const square = el('button', { type: 'button' });
+  square.onclick = () => {
+    if (start && start.r === r && start.c === c) {
+      const names = Object.keys(DIRECTIONS);
+      $('dir').value = names[(names.indexOf($('dir').value) + 1) % names.length];
+    }
+    start = { r, c };
+    updateMove();
+    $('word').focus();
+  };
+  square.onkeydown = e => {
+    const step = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    const nr = r + step[0], nc = c + step[1];
+    if (nr < 0 || nc < 0 || nr >= SIZE || nc >= SIZE) return;
+    start = { r: nr, c: nc };
+    updateMove();
+    squares[nr * SIZE + nc].focus();
+  };
+  return square;
+});
+const axis = text => {
+  const label = el('div', { className: 'axis', textContent: text });
+  label.setAttribute('aria-hidden', 'true');
+  return label;
+};
+$('grid').append(
+  el('div', { className: 'cells' }, axis(''), ...[...COLUMNS].map(axis),
+    ...squares.flatMap((square, i) => i % SIZE ? [square] : [axis(i / SIZE + 1), square])),
+  el('p', { className: 'legend', textContent: '×2, ×3 and ×4 multiply the letter. A yellow ✕ doubles the whole word. Striped squares are blocked.' }));
+
+function drawBoard(move) {
+  const tiles = tilesOnBoard();
+  const blocked = blockedSquares(tiles);
+  const preview = new Map(move.cells.map(t => [t.r * SIZE + t.c, t]));
+  squares.forEach((square, i) => {
+    const r = Math.floor(i / SIZE), c = i % SIZE;
+    const tile = tiles.get(i) || preview.get(i);
+    const p = preview.get(i);
+    const isBlocked = blocked.has(i);
+    const bonus = BONUS[bonusAt(r, c)];
+    const isStart = start && start.r === r && start.c === c;
+    square.className = ['cell', tile ? 'filled' : isBlocked ? 'blocked' : bonus?.[0], p && (p.bad ? 'bad' : 'preview'), isStart && 'start', tile?.letter.length > 1 && 'two'].filter(Boolean).join(' ');
+    square.tabIndex = (start ? isStart : i === CENTRE) ? 0 : -1;
+    square.setAttribute('aria-label', `${COLUMNS[c]}${r + 1}, ${tile ? tile.letter : isBlocked ? 'blocked' : bonus ? bonus[2] : 'empty'}`);
+    if (tile) square.replaceChildren(tile.letter, el('small', { textContent: tile.blank ? JOKER_POINTS : LETTER_POINTS[tile.letter] ?? '' }));
+    else square.replaceChildren(isBlocked ? '' : bonus ? bonus[1] : '');
+  });
+}
+
+// Refreshes everything that depends on the word being typed.
+function updateMove() {
+  const move = checkMove();
+  const word = currentWord();
+  $('points').value = word && start && !move.error ? move.points : '';
+  $('add').disabled = !word || !!move.error;
+  $('message').textContent = move.error || move.note;
+  $('message').className = move.error ? 'error' : '';
+  drawBoard(move);
+  renderTiles(move);
+}
+
+function clearMove() {
+  $('word').value = '';
+  jokerChoice.clear();
+  start = tilesOnBoard().size ? null : { r: MIDDLE, c: MIDDLE };
+}
+
+function render() {
+  try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* storage unavailable */ }
+
+  const totals = state.players.map((_, p) => total(p));
+  const best = Math.max(...totals);
+  $('player').replaceChildren(...state.players.map((name, p) => el('option', { value: p, textContent: name })));
+  $('player').value = state.turn;
+  $('undo').disabled = !state.words.length;
+  $('addPlayer').disabled = state.players.length >= MAX_PLAYERS;
+
+  $('board').replaceChildren(...state.players.map((name, p) => {
+    const input = el('input', { value: name, maxLength: 20 });
+    input.setAttribute('aria-label', 'Player name');
+    input.onchange = () => { state.players[p] = input.value.trim() || `Player ${p + 1}`; render(); };
+
+    const nameRow = el('div', { className: 'name' }, input);
+    if (state.players.length > 1) {
+      const remove = el('button', { className: 'x', textContent: '✕', title: `Remove ${name}` });
+      remove.setAttribute('aria-label', `Remove ${name}`);
+      remove.onclick = () => removePlayer(p);
+      nameRow.append(remove);
+    }
+
+    const status = [];
+    if (p === state.turn) status.push('Playing now');
+    if (state.words.length && totals[p] === best) {
+      status.push(totals.filter(t => t === best).length > 1 ? 'Tied for lead' : 'Leading');
+    }
+
+    const list = el('ol');
+    state.words.forEach((w, i) => {
+      if (w.player !== p) return;
+      const remove = el('button', { className: 'x', textContent: '✕', title: `Delete ${w.word}` });
+      remove.setAttribute('aria-label', `Delete ${w.word}`);
+      remove.onclick = () => {
+        if (i === state.words.length - 1) restoreRack(w);
+        state.words.splice(i, 1);
+        render();
+      };
+      list.append(el('li', {}, el('span', { textContent: w.word }), el('b', { textContent: w.points }), remove));
+    });
+
+    return el('article', { className: 'player' + (p === state.turn ? ' active' : '') },
+      el('div', { className: 'top' }, nameRow,
+        el('div', { className: 'total', textContent: totals[p] }),
+        el('div', { className: 'status', textContent: status.join(' · ') })),
+      rackView(p),
+      list.children.length ? list : el('p', { className: 'empty', textContent: 'No words yet' }));
+  }));
+  updateMove();
+}
+
+function renderTiles(move) {
+  $('tiles').replaceChildren(...currentLetters().map((letter, i) => {
+    const cell = move.cells[i];
+    const joker = cell ? cell.blank : jokerChoice.get(i) === true;
+    const tile = el('button', { type: 'button', className: 'tile' + (joker ? ' blank' : '') + (letter.length > 1 ? ' two' : ''), title: 'Click to switch between letter and joker', disabled: !!cell && !cell.fresh },
+      letter, el('small', { textContent: joker ? JOKER_POINTS : LETTER_POINTS[letter] ?? '' }));
+    tile.setAttribute('aria-pressed', joker);
+    tile.setAttribute('aria-label', `${letter}, joker`);
+    tile.onclick = () => {
+      jokerChoice.set(i, !joker);
+      updateMove();
+      $('tiles').children[i].focus();
+    };
+    return tile;
+  }));
+}
+
+function addLetters(p, text) {
+  const typed = toLetters(text);
+  const room = RACK_SIZE - state.racks[p].length;
+  const extra = typed.slice(room);
+  state.racks[p].push(...typed.slice(0, room));
+  rackNote = extra.length ? { player: p, text: `A player can hold ${RACK_SIZE} letters. Not added: ${extra.map(c => c === JOKER ? 'joker' : c).join(', ')}.` }
+    : pairNote(text) ? { player: p, text: pairNote(text) } : null;
+  drafts[p] = '';
+  render();
+  $('board').children[p].querySelector('.rack input').focus();
+}
+
+function rackView(p) {
+  const name = state.players[p], rack = state.racks[p];
+  const tiles = rack.map((letter, i) => {
+    const joker = letter === JOKER;
+    const label = joker ? 'joker' : letter;
+    const tile = el('button', { type: 'button', className: 'tile' + (joker ? ' joker' : letter.length > 1 ? ' two' : ''), title: `Remove ${label}` },
+      joker ? 'JOKER' : letter, el('small', { textContent: joker ? '' : LETTER_POINTS[letter] ?? '' }));
+    tile.setAttribute('aria-label', `Remove ${label} from ${name}'s letters`);
+    tile.onclick = () => { rack.splice(i, 1); rackNote = null; render(); };
+    return tile;
+  });
+  const input = el('input', { value: drafts[p] || '', placeholder: 'Letters', autocomplete: 'off', spellcheck: false });
+  input.setAttribute('aria-label', `Add letters for ${name}`);
+  input.oninput = () => { drafts[p] = input.value; };
+  const joker = el('button', { type: 'button', textContent: '+ Joker' });
+  joker.onclick = () => addLetters(p, (drafts[p] || '') + JOKER);
+  const form = el('form', {}, input, el('button', { textContent: 'Add' }), joker);
+  form.onsubmit = e => { e.preventDefault(); addLetters(p, input.value); };
+  const view = el('div', { className: 'rack' },
+    el('div', { className: 'rack-tiles' }, ...(tiles.length ? tiles : ['No letters added'])), form);
+  if (rackNote?.player === p) view.append(el('p', { className: 'rack-note', textContent: rackNote.text }));
+  return view;
+}
+
+// Gives back the letters a player had before the last word.
+function restoreRack(w) {
+  if (w.rackBefore?.length) state.racks[w.player] = w.rackBefore;
+}
+
+function nextTurn() {
+  state.turn = (state.turn + 1) % state.players.length;
+  render();
+  $('word').focus();
+}
+
+function removePlayer(p) {
+  if (state.words.some(w => w.player === p) && !confirm(`Remove ${state.players[p]} and their words?`)) return;
+  state.players.splice(p, 1);
+  state.racks.splice(p, 1);
+  drafts.splice(p, 1);
+  rackNote = null;
+  state.words = state.words.filter(w => w.player !== p)
+    .map(w => ({ ...w, player: w.player > p ? w.player - 1 : w.player }));
+  if (state.turn > p) state.turn--;
+  state.turn %= state.players.length;
+  render();
+}
+
+$('word').oninput = () => {
+  const length = currentLetters().length;
+  jokerChoice = new Map([...jokerChoice].filter(([i]) => i < length));
+  updateMove();
+};
+$('dir').onchange = updateMove;
+$('player').onchange = () => { state.turn = Number($('player').value); render(); };
+$('form').onsubmit = e => {
+  e.preventDefault();
+  const word = currentWord();
+  const move = checkMove();
+  if (!word || !start || move.error) return $('word').focus();
+  state.words.push({
+    player: state.turn, word, points: Number($('points').value),
+    cells: move.cells.map(({ r, c, letter, blank }) => ({ r, c, letter, blank })),
+    rackBefore: state.racks[state.turn]
+  });
+  state.racks[state.turn] = move.rackLeft;
+  rackNote = null;
+  clearMove();
+  nextTurn();
+};
+$('pass').onclick = nextTurn;
+$('undo').onclick = () => {
+  const last = state.words.pop();
+  restoreRack(last);
+  rackNote = null;
+  state.turn = last.player;
+  clearMove();
+  render();
+};
+$('addPlayer').onclick = () => {
+  state.players.push(`Player ${state.players.length + 1}`);
+  state.racks.push([]);
+  render();
+};
+$('newGame').onclick = () => {
+  if ((state.words.length || state.racks.some(r => r.length)) && !confirm('Start a new game? This clears all words, points and letters. Player names stay.')) return;
+  state.words = [];
+  state.racks = state.players.map(() => []);
+  drafts = [];
+  rackNote = null;
+  clearMove();
+  state.turn = 0;
+  render();
+  $('word').focus();
+};
+
+clearMove();
+render();
+</script>
+</body>
+</html>
