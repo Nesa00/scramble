@@ -80,7 +80,6 @@
   .cell.start { outline: 3px solid #fff; outline-offset: -1px; z-index: 1; overflow: visible; }
   .cell small { position: absolute; right: 7%; bottom: 9%; font-size: 1.35cqw; font-weight: 600; }
   button.tile { min-height: 0; padding: 0; border-width: 0 0 3px; }
-  .tile.blank { opacity: .65; border-bottom-style: dashed; }
   #message { min-height: 1.45em; margin: 12px 0 0; font-size: .875rem; }
   #message.error { color: #b3301a; }
   @media (prefers-color-scheme: dark) { #message.error { color: #ff9d8a; } }
@@ -96,7 +95,8 @@
   .rack { padding: 12px; border-bottom: 1px solid var(--line); }
   .rack-tiles { display: flex; flex-wrap: wrap; gap: 4px; min-height: 42px; align-items: center; color: var(--muted); font-size: .875rem; }
   .cell.filled.joker, .tile.joker { background: #5b2a86; color: #fff; opacity: 1; }
-  .cell small.stands-for { inset: 3% auto auto 5%; padding: 0; background: none; color: #fff; font-weight: 700; }
+  .cell.filled.joker { padding: 20% 0 0 10%; font-size: 2.5cqw; }
+  .cell.filled.joker small.stands-for { inset: 6% auto auto 9%; padding: 0; background: none; color: #fff; font-size: 2.3cqw; font-weight: 700; }
   .rack form { display: flex; gap: 6px; padding: 0; margin: 8px 0 0; border: 0; background: none; }
   .rack input { flex: 1; min-width: 0; width: 0; min-height: 40px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); text-transform: uppercase; }
   .rack input::placeholder { text-transform: none; color: var(--muted); }
@@ -160,6 +160,23 @@ function toLetters(text) {
   const found = text.normalize('NFKC').toUpperCase().replace(/[?#]/g, '*').match(/DŽ|LJ|NJ|DJ|\p{L}|\*/gu) || [];
   return found.map(letter => letter === 'DJ' ? 'Đ' : letter);
 }
+// Reads a typed word. # marks the next letter as a joker: SUT#RA is SUTRA with a joker for R.
+// A # with no letter after it, or a ?, is a joker without a letter.
+function readWord(text) {
+  const found = text.normalize('NFKC').toUpperCase().match(/#?(?:DŽ|LJ|NJ|DJ|\p{L})|[#?*]/gu) || [];
+  return found.map(part => {
+    const letter = part.replace('#', '');
+    return { letter: /\p{L}/u.test(letter) ? toLetters(letter)[0] : JOKER, joker: !/^\p{L}/u.test(part) };
+  });
+}
+// The opposite of readWord. A dash keeps N and J apart if they are two letters.
+function writeWord(entries) {
+  return entries.map(({ letter, joker }, i) => {
+    if (letter === JOKER) return '?';
+    if (joker) return '#' + letter;
+    return i && toLetters(entries[i - 1].letter + letter).length < 2 ? '-' + letter : letter;
+  }).join('');
+}
 function pairNote(text) {
   const pair = text.normalize('NFKC').toUpperCase().match(/DŽ|LJ|NJ|DJ/)?.[0];
   return pair ? `${pair} counts as one letter. For two letters, type ${pair[0]}-${pair[1]}.` : '';
@@ -191,9 +208,9 @@ const ALL_TILES_BONUS = 50; // for playing a full hand (RACK_SIZE tiles) in one 
 // Row and column step for each direction, in the order repeated clicks go through them
 const DIRECTIONS = { right: [0, 1], down: [1, 0], left: [0, -1], up: [-1, 0] };
 const RACK_SIZE = 11; // most letters a player can hold
-const JOKER = '*'; // how a joker is stored; typed as # (* and ? work too)
+const JOKER = '*'; // how a joker is stored in racks and on the board
 const JOKER_SYMBOL = '★';
-const typedAs = letter => letter === JOKER ? '#' : letter;
+const typedAs = letter => letter === JOKER ? '?' : letter;
 const bonusAt = (r, c) => QUARTER[Math.min(r, SIZE - 1 - r)][Math.min(c, SIZE - 1 - c)];
 const KEY = 'scramble-board';
 const MAX_PLAYERS = 8;
@@ -221,11 +238,11 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 const total = p => state.words.reduce((sum, w) => w.player === p ? sum + w.points : sum, 0);
-const currentLetters = () => toLetters($('word').value);
+const currentLetters = () => readWord($('word').value).map(entry => entry.letter);
 const currentWord = () => currentLetters().map(typedAs).join('');
 
 let start = null;         // selected first square: { r, c }
-let jokerChoice = new Map(); // position in the typed word -> true/false when the user chose joker or not
+let jokerChoice = new Map(); // position in the typed word -> false when the user does not want a joker used there
 let lastLetters = [];     // the typed word before the latest change
 let editing = null;       // the placed word being edited, one of state.words
 let drafts = [];          // letters typed in each rack box but not added yet
@@ -263,7 +280,7 @@ function takeFromRack(rack, letters) {
     if (i >= 0) used.push(...left.splice(i, 1));
     return i >= 0;
   };
-  for (const { i, letter } of letters) if (letter === JOKER || jokerChoice.get(i) === true) {
+  for (const { i, joker } of letters) if (joker) {
     jokers.add(i);
     if (!take(JOKER)) missing.push('joker');
   }
@@ -318,15 +335,16 @@ function checkMove() {
   const rack = !editing ? state.racks[player] : editing.rackBefore?.length ? [...state.racks[player], ...lettersToReturn()] : [];
   const move = { cells: [], points: 0, error: '', note: '' };
   if (!start) return { ...move, error: word ? 'Click the square where the word starts.' : '', note: 'Click the square where the word starts.' };
-  if (!word) return { ...move, note: 'Type the whole word, including letters already on the board. Type # for a joker.' };
+  if (!word) return { ...move, note: 'Type the whole word, including letters already on the board. Type # before a letter played with a joker.' };
 
   const [dr, dc] = DIRECTIONS[$('dir').value];
   const [cr, cc] = [Math.abs(dc), Math.abs(dr)]; // crossing words always read right or down
+  const typed = readWord($('word').value);
   const letters = currentLetters();
   let placed = 0, crossPoints = 0, touches = false;
   const crossWords = [];
   const fromRack = takeFromRack(rack, letters
-    .map((letter, i) => ({ letter, i }))
+    .map((letter, i) => ({ letter, i, joker: typed[i].joker }))
     .filter(({ i }) => !at(start.r + dr * i, start.c + dc * i)));
   move.rackLeft = fromRack.left;
   move.rackUsed = fromRack.used;
@@ -339,7 +357,7 @@ function checkMove() {
       touches = true;
       // A joker on the board can stand for any letter; # can be typed for any joker
       const bad = old.letter !== letter && old.letter !== JOKER && !(old.blank && letter === JOKER);
-      if (bad) move.error ||= `There is already a ${old.letter} where you need ${typedAs(letter)}.`;
+      if (bad) move.error ||= `There is already a ${old.letter} where you need ${letter === JOKER ? 'a joker' : letter}.`;
       move.cells.push({ ...old, bad });
       if (!placedByThis(r, c)) return;
     } else if (blocked.has(r * SIZE + c)) {
@@ -418,7 +436,7 @@ const axis = text => {
 $('grid').append(
   el('div', { className: 'cells' }, axis(''), ...[...COLUMNS].map(axis),
     ...squares.flatMap((square, i) => i % SIZE ? [square] : [axis(i / SIZE + 1), square])),
-  el('p', { className: 'legend', textContent: '×2, ×3 and ×4 multiply the letter. A yellow ✕ doubles the whole word. They count for every word that passes over them. Striped squares are blocked. A purple ★ is a joker.' }));
+  el('p', { className: 'legend', textContent: '×2, ×3 and ×4 multiply the letter. A yellow ✕ doubles the whole word. They count for every word that passes over them. Striped squares are blocked. A purple ★ is a joker, with the letter it stands for.' }));
 
 function drawBoard(move) {
   const tiles = tilesOnBoard();
@@ -459,18 +477,18 @@ function updateMove() {
 function editWord(w) {
   clearMove();
   editing = w;
-  const typed = toLetters(w.word);
-  const letters = !w.cells ? typed
-    : w.cells.map((t, i) => t.letter === JOKER && typed.length === w.cells.length ? typed[i] : t.letter);
-  // Keep N and J apart if they were played as two letters
-  $('word').value = letters.map((letter, i) => i && toLetters(letters[i - 1] + letter).length < 2 ? '-' + letter : typedAs(letter)).join('');
+  const typed = readWord(w.word);
+  $('word').value = writeWord(!w.cells ? typed : w.cells.map((t, i) => ({
+    letter: t.letter === JOKER && typed.length === w.cells.length ? typed[i].letter : t.letter,
+    joker: !!t.blank
+  })));
   lastLetters = currentLetters();
   start = null;
   if (w.cells) {
     const [a, b] = w.cells;
     start = { r: a.r, c: a.c };
     $('dir').value = Object.keys(DIRECTIONS).find(name => DIRECTIONS[name][0] === b.r - a.r && DIRECTIONS[name][1] === b.c - a.c);
-    w.cells.forEach((t, i) => jokerChoice.set(i, !!t.blank));
+    w.cells.forEach((t, i) => { if (!t.blank) jokerChoice.set(i, false); });
   }
   render();
   $('form').scrollIntoView({ block: 'nearest' });
@@ -495,8 +513,9 @@ function saveEdit(move) {
       if (w.player === p && w.rackBefore?.length) w.rackBefore = swap(w.rackBefore);
     }
   }
-  Object.assign(editing, { word: currentWord(), points: Number($('points').value), cells: cellsToSave(move) });
+  Object.assign(editing, { word: wordToSave(move), points: Number($('points').value), cells: cellsToSave(move) });
 }
+const wordToSave = move => writeWord(currentLetters().map((letter, i) => ({ letter, joker: move.cells[i].blank })));
 const cellsToSave = move => move.cells.map(({ r, c, letter, blank }) => ({ r, c, letter, blank }));
 
 function clearMove() {
@@ -568,16 +587,20 @@ function render() {
 }
 
 function renderTiles(move) {
-  $('tiles').replaceChildren(...currentLetters().map((letter, i) => {
+  const typed = readWord($('word').value);
+  $('tiles').replaceChildren(...typed.map(({ letter, joker: marked }, i) => {
     const cell = move.cells[i];
     const bonus = cell && BONUS[bonusAt(cell.r, cell.c)];
-    const joker = cell ? cell.blank : letter === JOKER || jokerChoice.get(i) === true;
-    const tile = el('button', { type: 'button', className: 'tile' + (letter === JOKER ? ' joker' : joker ? ' blank' : '') + (letter.length > 1 ? ' two' : '') + (bonus ? ' on-' + bonus[0] : ''), title: 'Click to switch between letter and joker', disabled: letter === JOKER || !!cell && !cell.fresh },
+    const joker = cell ? cell.blank : marked;
+    const tile = el('button', { type: 'button', className: 'tile' + (joker ? ' joker' : '') + (letter.length > 1 ? ' two' : '') + (bonus ? ' on-' + bonus[0] : ''), title: 'Click to switch between letter and joker', disabled: letter === JOKER || !!cell && !cell.fresh },
       letter === JOKER ? JOKER_SYMBOL : letter, el('small', { textContent: cell ? tilePoints(cell) : joker ? JOKER_POINTS : LETTER_POINTS[letter] ?? '' }));
     tile.setAttribute('aria-pressed', joker);
     tile.setAttribute('aria-label', letter === JOKER ? 'Joker' : `${letter}, joker`);
     tile.onclick = () => {
-      jokerChoice.set(i, !joker);
+      // Keep the # in the word box in step with the click
+      typed[i].joker = !joker;
+      joker ? jokerChoice.set(i, false) : jokerChoice.delete(i);
+      $('word').value = writeWord(typed);
       updateMove();
       $('tiles').children[i].focus();
     };
@@ -673,7 +696,7 @@ $('form').onsubmit = e => {
     return render();
   }
   state.words.push({
-    player: state.turn, word, points: Number($('points').value),
+    player: state.turn, word: wordToSave(move), points: Number($('points').value),
     cells: cellsToSave(move),
     rackBefore: state.racks[state.turn]
   });
