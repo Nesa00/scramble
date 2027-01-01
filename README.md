@@ -21,7 +21,7 @@ Your game is saved in the browser you play in, so it is not shared between devic
 
 ## Colours
 
-Each player has a colour, and their words on the board use it. Click the colour next to a player's name to change it. Use the sliders beside the board to switch colours off and on.
+Each player has a colour, and their words on the board use it. Click the colour next to a player's name to change it. Use the sliders beside the board to show only the words of some players, and to switch colours off and on.
 
 ## Squares
 

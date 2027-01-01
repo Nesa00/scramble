@@ -42,6 +42,8 @@
   #view { grid-area: view; } #grid { grid-area: grid; } .side { grid-area: side; } .notes { grid-area: notes; }
   #view { display: flex; flex-wrap: wrap; gap: 4px 18px; padding: 12px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
   #view h2 { width: 100%; margin: 0; font-size: 1rem; }
+  #view h2 + .switch ~ h2 { margin-top: 10px; }
+  #view p { width: 100%; margin: 4px 0 0; font-size: .875rem; color: var(--muted); }
   .switch { display: flex; align-items: center; gap: 8px; min-height: 32px; color: var(--ink); cursor: pointer; }
   .switch input { appearance: none; flex: none; position: relative; width: 36px; height: 20px; min-height: 0; padding: 0; border: 0; border-radius: 10px; background: #8b9992; cursor: pointer; transition: background .15s; }
   .switch input::after { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .15s; }
@@ -145,7 +147,7 @@
   </header>
 
   <div class="layout">
-  <section id="view" aria-label="Show colours"></section>
+  <section id="view" aria-label="Show on the board"></section>
   <section id="grid" aria-label="Game board"></section>
   <div class="side">
   <form id="form" autocomplete="off">
@@ -263,13 +265,14 @@ const total = p => state.words.reduce((sum, w) => w.player === p ? sum + w.point
 const currentLetters = () => readWord($('word').value).map(entry => entry.letter);
 const currentWord = () => currentLetters().map(typedAs).join('');
 
-// Player colours: looks[p] = { color, on }, kept with the game
+// How players look on the board: looks[p] = { color, on, words }, kept with the game.
+// on: use the colour; words: show this player's words
 const PLAYER_COLORS = ['#ffd21f', '#35d0c5', '#b4e04a', '#ff9d85', '#8fa0ff', '#c99a66', '#b3bfba', '#f9a8cf'];
 state.looks ??= [];
 function fillLooks() {
   while (state.looks.length < state.players.length) {
     const free = PLAYER_COLORS.find(color => !state.looks.some(look => look.color === color));
-    state.looks.push({ color: free || PLAYER_COLORS[0], on: true });
+    state.looks.push({ color: free || PLAYER_COLORS[0], on: true, words: true });
   }
 }
 // Mixes a player's colour into the tile and picks dark or light letters to match.
@@ -309,9 +312,9 @@ function tilesOnBoard(words = otherWords()) {
 }
 
 // The squares just before and after each played word: nothing can be placed there.
-function blockedSquares(tiles) {
+function blockedSquares(tiles, words = otherWords()) {
   const blocked = new Set();
-  for (const { cells } of otherWords()) {
+  for (const { cells } of words) {
     if (!cells || cells.length < 2) continue;
     const first = cells[0], last = cells[cells.length - 1];
     const dr = cells[1].r - first.r, dc = cells[1].c - first.c;
@@ -491,13 +494,17 @@ $('grid').append(
     ...squares.flatMap((square, i) => i % SIZE ? [square] : [axis(i / SIZE + 1), square])),
   el('p', { className: 'legend', textContent: '×2, ×3 and ×4 multiply the letter. A yellow ✕ doubles the whole word, and that word gets an orange border. They count for every word that passes over them. Striped squares are blocked. A ★ is a joker, with the letter it stands for.' }));
 
+const showsWords = p => state.looks[p]?.words !== false;
+
 function drawBoard(move) {
-  const tiles = tilesOnBoard();
-  const blocked = blockedSquares(tiles);
-  const doubled = new Set([...otherWords().map(w => w.cells || []), move.error ? [] : move.cells]
+  // Hidden words still count when a word is checked; they are only not drawn
+  const shown = otherWords().filter(w => showsWords(w.player));
+  const tiles = tilesOnBoard(shown);
+  const blocked = blockedSquares(tilesOnBoard(), shown);
+  const doubled = new Set([...shown.map(w => w.cells || []), move.error ? [] : move.cells]
     .filter(isDoubled).flat().map(t => t.r * SIZE + t.c));
-  const owner = new Map(); // a shared letter keeps the colour of the player who placed it
-  for (const w of otherWords()) for (const t of w.cells || []) {
+  const owner = new Map(); // a shared letter keeps the colour of the player who placed it, if their words are shown
+  for (const w of shown) for (const t of w.cells || []) {
     const key = t.r * SIZE + t.c;
     if (!owner.has(key)) owner.set(key, w.player);
   }
@@ -602,12 +609,23 @@ function renderView() {
   const slider = (label, color, on, change) => {
     const input = el('input', { type: 'checkbox', checked: on });
     input.setAttribute('role', 'switch');
-    input.onchange = () => { change(input.checked); drawBoard(checkMove()); };
+    input.onchange = () => { change(input.checked); hiddenNote(); drawBoard(checkMove()); };
     const dot = el('i');
     dot.style.background = color;
     return el('label', { className: 'switch' }, input, dot, el('span', { textContent: label }));
   };
-  $('view').replaceChildren(el('h2', { textContent: 'Show colours' }),
+  const note = el('p');
+  const hiddenNote = () => {
+    const names = state.players.filter((_, p) => !showsWords(p));
+    note.textContent = names.length ? `Hidden: ${names.join(', ')}. Their squares are still taken.` : '';
+    note.hidden = !names.length;
+  };
+  hiddenNote();
+  $('view').replaceChildren(el('h2', { textContent: 'Show words' }),
+    ...state.players.map((name, p) => slider(name, state.looks[p].color, showsWords(p),
+      on => { state.looks[p].words = on; saveGame(); })),
+    note,
+    el('h2', { textContent: 'Show colours' }),
     ...state.players.map((name, p) => slider(name, state.looks[p].color, state.looks[p].on,
       on => { state.looks[p].on = on; saveGame(); })),
     ...Object.entries(VIEW).map(([name, [label, color]]) => slider(label, color, view[name], on => {
@@ -794,6 +812,7 @@ $('form').onsubmit = e => {
   const word = currentWord();
   const move = checkMove();
   if (!word || !start || move.error) return $('word').focus();
+  state.looks[editing ? editing.player : state.turn].words = true; // never hide a word that was just placed
   if (editing) {
     saveEdit(move);
     rackNote = null;
