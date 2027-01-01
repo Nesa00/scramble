@@ -1,0 +1,30 @@
+# Scramble
+
+A simple board and score tracker for playing Scrabble with Serbian letters. Use it next to your real board to keep track of the words, points and letters of each player.
+
+## Open the game
+
+- **Online:** https://nesa00.github.io/scramble/
+- **On your computer:** download `index.html` and double-click it. There is nothing to install.
+
+Your game is saved in the browser you play in, so it is not shared between devices.
+
+## How to play
+
+1. Add the players (up to 8) and type in their letters (up to 11 each). Type `*` for a joker.
+2. Click the square where the word starts. Click it again to change the direction.
+3. Type the whole word and press Enter. The points are counted for you.
+
+`DŽ`, `LJ`, `NJ` and `Đ` (or `DJ`) count as one letter. If they are two separate letters, put a dash between them: `in-jekcija`.
+
+## Squares
+
+| Square | Bonus |
+|---|---|
+| Blue | Letter ×2 |
+| Pink | Letter ×3 |
+| Red | Letter ×4 |
+| Yellow ✕ | Whole word ×2 |
+| Striped | Blocked: the start or end of a word |
+
+A joker is worth 1 point. Playing all 11 letters in one turn gives 50 extra points.
